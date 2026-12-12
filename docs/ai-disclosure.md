@@ -17,3 +17,5 @@ The latest follow-up prompt was “ami chai sob theke advance and best hobe eita
 The interface follow-ups requested a more polished design and more advanced functionality (“aro perfect desing koro and advance koro”). Codex assisted with the dashboard, original-document comparison, navigation, synthetic review exercise and tests. The chart uses the active workspace counts.
 
 The final QA prompts were “ekhon dekho ei pdf e ja chaise sob ase kina and al function thik vabe kaj korse kina ek ek kore tumi nije try koro” and “all prblm thik koro”. Codex assisted with independent synthetic cases, fixes for mixed scans, identifiers, service tables and repeated rows, test execution, documentation, and the edited walkthrough assembled from actual browser captures. These additional files are regression examples and are excluded from the labelled benchmark.
+
+After a live review, the request “sob thik koro tahole” asked for remaining issues to be fixed. Codex helped isolate sample invoices from user uploads, clarify the practice discrepancy, fix filename searches, guard exports during a search, and add regression tests.

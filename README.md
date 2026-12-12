@@ -8,10 +8,12 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 
 1. Open the [live Vercel demo](https://ledgerlens-document-intelligence.vercel.app), or run the React application locally.
 2. Select **Load sample batch**. The workspace processes five actual sample uploads, including a multi-sheet XLSX, a multi-page PDF, and a CSV.
-3. Open **Reconciliation**. The register and PDF for INV-1049 differ by USD 14. Select the PDF and open **Source** to compare the original with the extracted text.
+3. Open **Reconciliation**. The register and PDF for INV-1049 differ by USD 14. Choose **Review sample PDF** and open **Source** to compare the original with the extracted text.
 4. Return to **Invoice fields**. Choose **Review calculated total**, verify USD 264 against the register, then save. Check **History** for the change from 250 to 264. Both pairs now agree.
 5. Choose **Try OCR** for a faded PNG and a scanned PDF. Inspect the page source and OCR confidence. In **Concept** mode, search for `freight` to find logistics and transport records.
 6. **Export audit XLSX** downloads six sheets covering the selected documents, their invoices, line items, exceptions, reconciliation and change log. Individual invoices are also available as JSON from the inspector.
+
+Built-in samples only reconcile with other samples. Uploaded documents reconcile with other uploads. The Documents worksheet labels each file as Sample or Upload. Search by exact filename or invoice ID. Export pauses while the search is pending.
 
 The current release uses top navigation and a light/dark theme switch. The one-minute walkthrough uses captioned screen captures of the current Chrome build. Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
 

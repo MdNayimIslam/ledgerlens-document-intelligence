@@ -104,3 +104,26 @@ test('Excel audit round trip stores untrusted cells as text and reconciles only 
   assert.equal(wb.Sheets.Reconciliation.F2.v,6);
   assert.equal(wb.Sheets.Reconciliation.F3,undefined);
 });
+
+test('exact filenames with invoice IDs and digits work in both search modes',()=>{
+  const pdf=document('studio-INV-1049.pdf',{...original,number:'INV-1049'});
+  const other=document('copy.pdf',pdf.invoices[0]);
+  for (const mode of ['keyword','semantic']) {
+    assert.deepEqual(searchDocuments([pdf,other],' STUDIO-inv-1049.PDF ',mode),[pdf]);
+    assert.deepEqual(searchDocuments([pdf,other],'INV-1049',mode),[pdf,other]);
+  }
+});
+
+test('examples cannot trigger duplicate or conflict warnings for uploaded records',async()=>{
+  const sample={...document('sample.pdf',original),demo:true};
+  const register={...document('register.xlsx',{...original,total:115}),demo:true};
+  const own=document('sample.pdf',original);
+  const docs=reconcile([sample,register,own]);
+  assert.equal(docs[2].status,'validated');
+  assert.equal(docs[2].matches.length,0);
+  assert.deepEqual(comparisons(docs).map(p=>p.type),['Conflict']);
+  const wb=XLSX.read(await auditWorkbook(docs),{type:'array'});
+  assert.equal(wb.Sheets.Documents.G2.v,'Sample');
+  assert.equal(wb.Sheets.Documents.G4.v,'Upload');
+  assert.equal(comparisons(reconcile([own,document('real.pdf',original)]))[0].type,'Duplicate');
+});

@@ -33,8 +33,8 @@ export async function auditWorkbook(documents) {
     ws['!autofilter'] = {ref:ws['!ref']};
     XLSX.utils.book_append_sheet(wb,ws,name);
   }
-  add('Documents', ['Filename','Status','Invoices','OCR pages','Processing ms','Failure'],
-    documents.map(d=>[d.name,statusLabels[d.status],d.invoices.length,d.ocrPages,d.processingMs,d.error]));
+  add('Documents', ['Filename','Status','Invoices','OCR pages','Processing ms','Failure','Origin'],
+    documents.map(d=>[d.name,statusLabels[d.status],d.invoices.length,d.ocrPages,d.processingMs,d.error,d.demo?'Sample':'Upload']));
   add('Invoices',['Filename',...fieldKeys,'OCR confidence','Sheet or page','Row'],
     documents.flatMap(d=>d.invoices.map(i=>[d.name,...fieldKeys.map(k=>i[k]),i.ocrConfidence,i.source?.sheet ?? i.source?.firstPage,i.source?.row])));
   add('Line items',['Filename','Invoice','Description','Qty','Unit price','Amount','Currency'],

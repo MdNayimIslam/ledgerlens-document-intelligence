@@ -314,8 +314,10 @@ export function reconcile(documents) {
   }));
   for (const document of output) {
     for (const [index, invoice] of (document.invoices ?? []).entries()) {
-      const key = invoiceKey(invoice);
-      if (!key) continue;
+      const number = invoiceKey(invoice);
+      if (!number) continue;
+      // Bundled examples cannot confirm or invalidate a user's invoice.
+      const key = (document.demo ? 'sample:' : 'upload:') + number;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ document, invoice, index });
     }
@@ -359,6 +361,11 @@ const words = text => (text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+
 export function searchDocuments(documents, query, mode = 'keyword') {
   const terms = words(query);
   if (!terms.length) return documents;
+  const filename = query.trim().normalize('NFKC').toLowerCase();
+  if (/\.(pdf|jpe?g|png|tiff?|xlsx?|csv)$/.test(filename)) {
+    const exact = documents.filter(doc => doc.name?.normalize('NFKC').toLowerCase() === filename);
+    if (exact.length) return exact;
+  }
   // Invoice identifiers are atomic. INV-1049 must not return all INV-* results.
   const identifier = query.trim().match(/^[a-z0-9]+(?:[-/_.][a-z0-9]+)+$/i);
   if (identifier && /\d/.test(query) && !dateValue(identifier[0])) {

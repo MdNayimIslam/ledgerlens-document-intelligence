@@ -162,6 +162,9 @@ footer button:hover,.text-button:hover{text-decoration:underline}
 .pair-diffs>div{font-size:13px;padding:13px 17px;gap:6px;border-radius:12px}
 .pair-diffs b{grid-column:1/-1;text-transform:capitalize}
 .comparison footer{padding-bottom:0;flex-wrap:wrap}
+.sample-guide{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--wash);font-size:13px;line-height:1.55;color:var(--text)}
+.sample-guide>div{flex:1 1 360px}
+.sample-guide strong{color:var(--blue)}
 .comparison footer b{color:var(--ink);font-size:14px}
 .pair-pages{justify-content:center;margin:12px auto;font-size:13px}
 /* Compact screens */

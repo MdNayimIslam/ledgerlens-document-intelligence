@@ -264,7 +264,14 @@ function App() {
     if (!query.trim() || !workspace) { setHits(null); return; }
     let dead = false;
     const timer = setTimeout(() => {
-      workspace.list({ q: query, mode }).then(result => { if (!dead) setHits(result); }).catch(error => { if (!dead) setError(error.message); });
+      workspace.list({ q: query, mode }).then(rows => {
+        if (!dead) setHits({query, mode, revision, rows});
+      }).catch(error => {
+        if (!dead) {
+          setHits({query, mode, revision, rows:[], failed:true});
+          setError(error.message);
+        }
+      });
     }, 170);
     return () => { dead = true; clearTimeout(timer); };
   }, [workspace, query, mode, revision]);
@@ -275,8 +282,11 @@ function App() {
     return () => { dead = true; };
   }, [selection, workspace, revision]);
 
+  // A pending search must never export the previous query or the entire library.
+  const searching = !!query.trim() && (hits?.query !== query || hits.mode !== mode || hits.revision !== revision);
+  const results = !query.trim() ? documents : searching ? [] : hits.rows;
   const selected = page==='matches' ? documents.filter(doc=>doc.matches.length) :
-    libraryRows(hits ?? documents, {status:filter,kind,...order});
+    libraryRows(results, {status:filter,kind,...order});
   const {current,pages,start,visible}=paginate(selected,sheet);
   function turnPage(n) {
     setSheet(n);
@@ -430,7 +440,8 @@ function App() {
           {pages>1 && <div className="pager"><span>{start+1}–{start+visible.length} of {selected.length}</span>
             <button className="button secondary" disabled={current<=1} onClick={()=>turnPage(current-1)}><ChevronLeft size={15}/> Back</button>
             <button className="button secondary" disabled={current>=pages} onClick={()=>turnPage(current+1)}>Next <ChevronRight size={15}/></button></div>}
-          {!selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{page==='review' && !counts.review ? 'No documents need review' : documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{page==='review' && !counts.review ? 'New validation issues will appear here.' : documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
+          {searching && <div className="empty" role="status">Searching documents…</div>}
+          {!searching && !selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{query.trim() && hits?.failed ? 'Search failed' : page==='review' && !counts.review ? 'No documents need review' : documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{page==='review' && !counts.review ? 'New validation issues will appear here.' : documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
             {page==='all' && !documents.length && !query && <button className="button secondary" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
         </section>}
         <footer><span className="privacy"><ShieldCheck size={15}/>{api ? 'Local API workspace · Stored on this computer' : 'Private workspace · Files stay on this device'}</span><button onClick={() => { setHelp(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Workspace guide <ArrowUpRight size={13} /></button></footer>

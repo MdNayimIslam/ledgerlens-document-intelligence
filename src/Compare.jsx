@@ -29,15 +29,24 @@ export function Compare({documents,show}) {
     {!filtered.length && <p className="muted">No comparisons in this category.</p>}
     {filtered.slice(offset,offset+12).map(({key,type,left,right,fields,delta})=>{
       const clear = type==='Cross-checked';
+        const sample = left.doc.demo && right.doc.demo;
+        const exercise = sample && type === 'Conflict' && left.doc.name === 'studio-INV-1049.pdf'
+          && right.doc.name === 'october-register.xlsx' && left.invoice.number === 'INV-1049'
+          && left.invoice.subtotal === 240 && left.invoice.tax === 24 && left.invoice.total === 250
+          && right.invoice.total === 264 && delta === 14 && left.invoice.currency === 'USD';
       return <article className="comparison" key={key}>
-        <header><div><h2>{left.invoice.number}</h2><span>{left.invoice.supplier ?? right.invoice.supplier}</span></div>
+          <header><div><h2>{left.invoice.number}</h2><span>{sample && 'Sample · '}{left.invoice.supplier ?? right.invoice.supplier}</span></div>
           <strong className={'pair-status '+(clear?'pass':'check')}>{clear?<CheckCircle2 size={15}/>:<AlertTriangle size={15}/>}{type}</strong></header>
         <div className="pair-files">{[left,right].map(({doc,invoice,index},i)=>
           <button key={i} onClick={()=>show(doc,index)}><span>{i?'B':'A'} · {doc.kind} {sourceLabel(invoice) && ' / '+sourceLabel(invoice)}</span>
             <b>{doc.name} <ArrowUpRight size={15}/></b><strong>{money(invoice.total,invoice.currency)}</strong></button>)}</div>
         {fields.length>0 && <div className="pair-diffs">{fields.map(field=>
           <div key={field}><b>{field==='items'?'Line items':field}</b><span>{value(left.invoice,field)}</span><span>{value(right.invoice,field)}</span></div>)}</div>}
-        <footer><span>{type==='Conflict'? 'Check both sources before editing.' : clear ? 'Header values and line items agree.' : type==='Duplicate'?'Repeated invoice in the same document format.':'Incomplete or unverified evidence.'}</span>
+          {exercise && <div className="sample-guide">
+            <div><strong>Sample exercise</strong><p>This PDF has a deliberate error. The subtotal ($240) plus tax ($24) matches the spreadsheet total of $264.</p></div>
+            <button className="button secondary" onClick={()=>show(left.doc,left.index)}>Review sample PDF <ArrowUpRight size={15}/></button>
+          </div>}
+          <footer><span>{exercise ? 'Choose “Review calculated total” in the PDF details, then verify and save.' : type==='Conflict'? 'Check both sources before editing.' : clear ? 'Header values and line items agree.' : type==='Duplicate'?'Repeated invoice in the same document format.':'Incomplete or unverified evidence.'}</span>
           {delta !== null && <b>Δ B − A &nbsp; {money(delta,left.invoice.currency)}</b>}</footer>
       </article>;
     })}
