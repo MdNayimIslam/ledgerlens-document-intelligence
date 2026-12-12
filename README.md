@@ -12,7 +12,7 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 4. Select **Correct fields**, then enter `264` for **Total**. The status updates and history records the correction. The **Reconciliation** page shows cross-checked documents.
 5. Open a document to inspect source text and line items, download the original, or export its structured JSON. Use **Concept** mode to match related terms such as *freight* and *shipping*.
 
-See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
+Watch the [recorded walkthrough](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
 
 ## Run locally
 
