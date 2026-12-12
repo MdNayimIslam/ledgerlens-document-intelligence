@@ -93,3 +93,13 @@ test('semantic ranking prefers exact terms, then related contexts, without inclu
   assert.deepEqual(searchDocuments(docs,'diesel','semantic').map(doc=>doc.name),['Petrol']);
   assert.equal(searchDocuments([{name:'record',invoices:[sample]}],'null').length,0);
 });
+
+test('refreshing an old sample clears derived data and preserves queued status until extraction', () => {
+  const original = { ...newDocument('register.xlsx', 25, true), invoices: [sample], status: 'validated' };
+  const refresh = transitioned(original, { status:'queued', progress:0, invoices:[] }, 'Refresh sample extraction');
+  assert.equal(refresh.status,'queued');
+  assert.deepEqual(refresh.invoices,[]);
+  const next = transitioned(refresh, { status:'processing' }, 'Processing started');
+  assert.equal(next.status,'processing');
+  assert.equal(transitioned(next, { invoices:[sample] }, 'Extraction finished').status,'validated');
+});

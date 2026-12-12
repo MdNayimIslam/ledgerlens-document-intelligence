@@ -14,7 +14,7 @@ export function newDocument(name, size, demo = false) {
 
 export function transitioned(document, patch, action) {
   const time = new Date().toISOString();
-  if (patch.invoices) {
+  if (patch.invoices?.length) {
     const [checked] = reconcile([{ ...document, ...patch, status: 'validated' }]);
     patch = { ...patch, status: checked.status, validationErrors: checked.issues };
   }

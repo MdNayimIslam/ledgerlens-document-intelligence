@@ -91,8 +91,9 @@ export async function browserWorkspace(notify) {
   async function recover() {
     for (const record of await all()) {
       // Refresh only unedited, bundled samples saved before line-total parsing was corrected.
-      if (record.demo && record.kind === 'Spreadsheet' && !record.validationErrors &&
-          record.revision === 2 && record.status === 'validated') {
+      const outdated = record.revision === 2 && !record.validationErrors;
+      const incomplete = record.invoices.length === 0 && record.history.at(-1)?.action === 'Refresh sample extraction';
+      if (record.demo && record.kind === 'Spreadsheet' && record.status === 'validated' && (outdated || incomplete)) {
         await save(transitioned(record, { status: 'queued', progress: 0, invoices: [] }, 'Refresh sample extraction'));
       } else if (record.status === 'processing') await save(transitioned(record, { status: 'queued', progress: 0 }, 'Resumed after reopening'));
     }
