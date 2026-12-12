@@ -116,3 +116,46 @@ test('API progress, invalid filters, host checks and unsupported edits', async t
   const patch=await fetch(base+'/documents/'+item.id+'/invoices/0',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:result.revision,changes:{total:[]}})});
   assert.equal(patch.status,400);
 });
+
+test('REST resolves the mixed-scan, exact-lookup, service table and duplicate-row regressions together', {timeout:90000}, async t => {
+  const workspace = createWorkspace({database:':memory:'});
+  const server = workspace.app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.on('listening', resolve));
+  t.after(async()=>{await workspace.close(); await new Promise(resolve=>server.close(resolve));});
+  const base = 'http://127.0.0.1:' + server.address().port + '/api';
+  const get = async path => {
+    const response = await fetch(base + path);
+    assert.equal(response.status,200);
+    return response.json();
+  };
+  const batch = new FormData();
+  for (const name of ['short.pdf','long.pdf','same-number-different-value.pdf','repeat.csv','service.pdf','scan-with-stamp.pdf']) {
+    const bytes=await readFile(new URL('./fixtures/'+name,import.meta.url));
+    batch.append('documents',new Blob([bytes]),name);
+  }
+  const accepted=await fetch(base+'/documents',{method:'POST',body:batch});
+  assert.equal(accepted.status,202);
+  const submitted=await accepted.json();
+  assert.equal(submitted.length,6);
+  for(let n=0; n<700 && (await get('/progress')).length; n++) await new Promise(resolve=>setTimeout(resolve,100));
+  assert.equal((await get('/progress')).length,0);
+  for(const mode of ['keyword','semantic']){
+    const hits=await get('/documents?q=NX-10&mode='+mode);
+    assert.deepEqual(hits.map(d=>d.name).sort(),['same-number-different-value.pdf','short.pdf']);
+    assert.ok(hits.every(d=>d.matches.some(m=>m.type==='Conflict')));
+  }
+  const repeat=await get('/documents/'+submitted[3].id);
+  assert.ok(repeat.issues.some(i=>i.type==='duplicate' && i.message.includes('rows 2 and 3')));
+  const change=await fetch(base+'/documents/'+repeat.id+'/invoices/0',{
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({revision:repeat.revision,changes:{items:repeat.invoices[0].items.slice(0,1),confirmUncertain:true}})
+  });
+  assert.equal(change.status,200);
+  assert.equal((await change.json()).status,'validated');
+  const service=await get('/documents/'+submitted[4].id);
+  assert.equal(service.invoices[0].items[0].amount,1200);
+  const mixed=await get('/documents/'+submitted[5].id);
+  assert.equal(mixed.ocrPages,1);
+  assert.equal(mixed.invoices[0].number,'INV-1053');
+  assert.equal(mixed.invoices[0].total,231);
+});

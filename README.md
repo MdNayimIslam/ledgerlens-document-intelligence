@@ -13,7 +13,18 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 5. Choose **Try OCR** for a faded PNG and a scanned PDF. Inspect the page source and OCR confidence. In **Concept** mode, search for `freight` to find logistics and transport records.
 6. **Export audit XLSX** downloads six sheets covering the selected documents, their invoices, line items, exceptions, reconciliation and change log. Individual invoices are also available as JSON from the inspector.
 
-The current release uses top navigation and a light/dark theme switch. The video shows the previous layout. Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
+The current release uses top navigation and a light/dark theme switch. The one-minute walkthrough uses captioned screen captures of the current Chrome build. Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
+
+## Reproduce the additional review cases
+
+Upload all six synthetic files in [tests/fixtures](tests/fixtures) in a fresh workspace. These examples are separate from the labelled benchmark.
+
+- Both search modes return two files for `NX-10`. The third PDF has ID `NX-100` and a different total comparison group.
+- The header above the scanned image in `scan-with-stamp.pdf` stays searchable. The invoice beneath it yields INV-1053 and USD 231.
+- Open `service.pdf` to see two units of a service priced at BDT 600 each.
+- Open `repeat.csv`. The warning identifies rows 2 and 3. Compare the rows before removing an item or confirming a legitimate repetition. Checking the verification box does not override arithmetic errors.
+
+Existing workspaces keep their stored results and manual edits. For a fresh extraction of an older file, use an isolated workspace such as a new browser profile.
 
 ## Review at scale
 

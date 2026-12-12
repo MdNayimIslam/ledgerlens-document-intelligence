@@ -1,6 +1,6 @@
 # Verification
 
-Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 57 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
+Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 65 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
 
 | Coverage | Tests |
 |---|---:|
@@ -8,10 +8,24 @@ Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 57 te
 | [Cross-tab scheduling, worker recovery, stale events and invalid documents](../tests/dispatch.test.mjs) | 5 |
 | [Extraction, validation, reconciliation, search and corrections](../tests/invoice.test.mjs) | 13 |
 | [Real PDF, OCR and workbook pipelines plus damaged input](../tests/pipeline.test.mjs) | 15 |
-| [REST queue, retry, origins, conflicting edits, source download and SQLite restart](../tests/api.test.mjs) | 3 |
+| [REST queue, retry, origins, conflicting edits, source download and SQLite restart](../tests/api.test.mjs) | 4 |
+| [Mixed scans, ID collisions, alternate tables, duplicate rows, dates and review](../tests/acceptance.test.mjs) | 7 |
 | [Conflicting evidence, review workflow, local classification and XLSX round trip](../tests/review.test.mjs) | 13 |
 
-The [recording](../public/walkthrough.mp4) shows the initial upload, review, correction, PDF-to-Excel comparison, OCR and concept search. The recording predates the side-by-side comparison, original preview and audit export. In the updated browser build, one PDF and one workbook disagreed by USD 14. A manual correction cleared both flags and preserved the previous total. A faded PNG and scanned PDF processed successfully. The documents view, comparison view and inspector fit a 390-pixel viewport during the check. The [evaluation](evaluation.md) reports extraction and speed separately.
+The [walkthrough](../public/walkthrough.mp4) uses captioned screen captures from the working browser build. It covers PDF-to-Excel comparison, manual correction, history, OCR, concept and exact search, alternate invoice layouts, duplicate review, large-PDF navigation and export.
+
+## Regression verification
+
+The four previously failing examples now pass. The seven targeted tests include controls for different items, valid repeated lines and ISO dates. An additional REST test sends the six files together, checks both lookup modes, verifies the source numbers, and resolves the CSV warning with a revision-checked edit.
+
+| Case | Chrome and local REST result |
+|---|---|
+| Mixed scan | INV-1053, USD 231. The browser reported 95% OCR confidence. |
+| NX-10 versus NX-100 | The NX-10 search returned the two conflicting PDFs only. |
+| Service table | Two units at BDT 600 with a BDT 1,200 line amount. |
+| Repeated CSV | Rows 2 and 3 reported. Removing the extra item and confirming cleared the warning and arithmetic error. |
+
+A browser run including the additional 1,000-page PDF exported six workbook sheets. Reopening the XLSX yielded 14 documents, 1,014 invoices, 1,014 items, five review entries, four comparisons and 44 history entries. These are functional checks, separate from the [benchmark](evaluation.md).
 
 ## Two-tab browser check
 
@@ -19,7 +33,7 @@ Two Chrome tabs opened the same empty browser workspace on a local preview of th
 
 ## Interface review
 
-The current release has top navigation and a light/dark appearance switch. The recorded demo shows the previous navigation. Chrome layout checks on the new interface covered 320, 375, 390, 651, 801 and 1024 CSS pixels and the desktop viewport. Both themes, the review drawer and the comparison view were inspected. The theme preference stays on the device.
+The current release has top navigation and a light/dark appearance switch. Chrome layout checks on the new interface covered 320, 375, 390, 651, 801 and 1024 CSS pixels and the desktop viewport. Both themes, the review drawer and the comparison view were inspected. The theme preference stays on the device.
 
 ## Large document review exercise
 

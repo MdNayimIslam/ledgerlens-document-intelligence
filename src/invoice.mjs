@@ -172,7 +172,7 @@ export function fromText(text) {
       if (matches.some(([key]) => moneyKeys.has(key))) inTable = false;
       continue;
     }
-    if (/(?:description|item|product).*?(?:quantity|qty).*?(?:amount|total)/i.test(line)) {
+    if (/\b(?:description|items?|products?|services?)\b.*?\b(?:quantity|qty|units?)\b.*?\b(?:amount|total)\b/i.test(line)) {
       inTable = true;
       continue;
     }
@@ -194,6 +194,7 @@ export function fromText(text) {
 
 export function fromSheet(rows, name, startRow = 0) {
   const groups = new Map();
+  const firstRows = new Map();
   const output = [];
   for (let index = 0; index < rows.length; index += 1) {
     const values = rows[index];
@@ -234,6 +235,16 @@ export function fromSheet(rows, name, startRow = 0) {
       // Only collapse consistent line rows. Repeated ledger entries must remain reviewable.
       const append = item && !parsed.evidence.currency?.startsWith('Conflicting') && invoiceNumber && previous?.items.length &&
         fieldKeys.every(key => parsed[key] === null || previous[key] === null || previous[key] === parsed[key]);
+      // Retain repeated items until the reviewer checks the original rows.
+      if (invoiceNumber && item) {
+        const signature = JSON.stringify(row.map(v => String(v ?? '').trim()));
+        const first = firstRows.get(signature);
+        if (append && first?.invoice === previous) {
+          (previous.repeatedRows ??= []).push([first.row, parsed.source.row]);
+        } else {
+          firstRows.set(signature, { invoice: append ? previous : parsed, row: parsed.source.row });
+        }
+      }
       if (append) {
         for (const key of fieldKeys) if (parsed[key] !== null) store(previous, key, parsed[key], parsed.evidence[key]);
         previous.items.push(item);
@@ -255,6 +266,13 @@ export function validate(invoice) {
   const output = [];
   for (const key of fieldKeys) if (invoice[key] === null) output.push({ type: 'missing', field: key, message: 'Missing or uncertain ' + fields[key][1] + '.' });
   for (const key of moneyKeys) if (invoice[key] !== null && invoice[key] < 0) output.push({ type: 'amount', field: key, message: fields[key][1] + ' is negative. Check for a credit note.' });
+  if (invoice.repeatedRows?.length && !invoice.rowsVerified) {
+    const [first, second] = invoice.repeatedRows[0];
+    const more = invoice.repeatedRows.length - 1;
+    output.push({type:'duplicate', field:'items', message:
+      'Possible duplicate in ' + invoice.source.sheet + ' rows ' + first + ' and ' + second +
+      (more ? ' (+' + more + ' other repeats)' : '') + '. Both items were retained. Check the source before saving.'});
+  }
   if (!invoice.items.length) output.push({ type: 'missing', field: 'items', message: 'No line items to verify. Check the original document.' });
   if (invoice.ocrConfidence != null && invoice.ocrConfidence < 75 && !invoice.ocrReviewed) output.push({ type:'ocr', field:'source', message:'Low OCR confidence. Check the source before approving.' });
   for (const [field, prediction] of Object.entries(invoice.predictions ?? {})) {
@@ -343,8 +361,16 @@ export function searchDocuments(documents, query, mode = 'keyword') {
   if (!terms.length) return documents;
   // Invoice identifiers are atomic. INV-1049 must not return all INV-* results.
   const identifier = query.trim().match(/^[a-z0-9]+(?:[-/_.][a-z0-9]+)+$/i);
-  if (identifier && /\d/.test(query)) return documents.filter(doc =>
-    [doc.name, doc.text, ...(doc.invoices ?? []).map(i=>i.number)].some(value => value?.toLowerCase().includes(identifier[0].toLowerCase())));
+  if (identifier && /\d/.test(query) && !dateValue(identifier[0])) {
+    const id = identifier[0].toUpperCase();
+    return documents.filter(doc => {
+      const numbers = (doc.invoices ?? []).map(invoiceKey).filter(Boolean);
+      if (numbers.length) return numbers.includes(id);
+      // Files without a usable invoice ID still support whole-token lookup.
+      return [doc.name?.replace(/\.[^.]+$/, ''), doc.text].some(value =>
+        value?.toUpperCase().match(/[A-Z0-9]+(?:[-/_.][A-Z0-9]+)*/g)?.includes(id));
+    });
+  }
   const candidates = documents.map(document => {
     const values = (document.invoices ?? []).flatMap(invoice => [
       ...fieldKeys.map(key => invoice[key]), ...invoice.items.map(item => item.description),
@@ -390,6 +416,7 @@ export function correctedInvoice(previous, changes) {
     }
   }
   if (changes.confirmUncertain === true) {
+    if (updated.repeatedRows?.length) updated.rowsVerified = true;
     updated.predictions = {};
     if (updated.ocrConfidence != null) updated.ocrReviewed = true;
   }

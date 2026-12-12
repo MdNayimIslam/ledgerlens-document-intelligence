@@ -159,8 +159,8 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
                 <button type="button" aria-label={'Remove item ' + (pos + 1)} className="icon-button" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== pos) })}><X size={16}/></button>
               </fieldset>)}
             </section>}
-            {draft && issues.some(i=>i.type==='ocr'||i.type==='prediction') &&
-              <label className="confirm-ocr"><input type="checkbox" checked={!!draft.confirmUncertain} onChange={event=>setDraft({...draft,confirmUncertain:event.target.checked})}/> I checked uncertain fields against the original.</label>}
+            {draft && (issues.some(i=>i.type==='ocr'||i.type==='prediction') || (invoice.repeatedRows?.length > 0 && !invoice.rowsVerified)) &&
+              <label className="confirm-ocr"><input type="checkbox" checked={!!draft.confirmUncertain} onChange={event=>setDraft({...draft,confirmUncertain:event.target.checked})}/> I checked the flagged fields and line items against the original.</label>}
             {draft && <div className="drawer-actions"><button type="button" className="button secondary" onClick={() => setDraft(null)}>Cancel</button><button className="button primary" disabled={busy}>Save corrections</button></div>}
           </form>
           {!draft && <><div className="drawer-section-head"><h3>Line items</h3></div>
@@ -386,7 +386,7 @@ function App() {
           <strong>Review a sample batch</strong>
           <p>Load the sample batch, then open Reconciliation. Compare the PDF and spreadsheet for INV-1049. Verify the total before saving any changes. Use Try OCR to test two scanned documents.</p>
           <p>For a larger test, <a download href="/samples/LL-1000-test.pdf">download 1,000 sample invoices</a> and upload the PDF once. Look for two incorrect totals using Next flagged invoice.</p>
-          <p><a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a> · Recorded with the earlier layout.</p>
+          <p><a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the walkthrough</a></p>
         </div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19}/></button></div>}
         {page==='all' && <Overview counts={counts} filter={filter} setFilter={setFilter} upload={upload} api={api}
           browse={()=>input.current.click()} disabled={!workspace || busy}/>}

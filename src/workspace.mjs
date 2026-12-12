@@ -28,11 +28,11 @@ export function revise(document, index, changes, revision) {
   const invoice = invoices[index];
   invoices[index] = correctedInvoice(invoice, changes);
   const edits = Object.keys(invoices[index].evidence).filter(key => invoice[key] !== invoices[index][key]);
-  const confirmed = changes.confirmUncertain && (Object.keys(invoice.predictions ?? {}).length || invoice.ocrConfidence != null && !invoice.ocrReviewed);
+  const confirmed = changes.confirmUncertain && (invoice.repeatedRows?.length && !invoice.rowsVerified || Object.keys(invoice.predictions ?? {}).length || invoice.ocrConfidence != null && !invoice.ocrReviewed);
   if (!edits.length && !confirmed) return document;
   const action = [edits.length && 'Corrected ' + edits.join(', '), confirmed && 'Verified against source'].filter(Boolean).join(' · ');
   const next = transitioned(document, { invoices }, action + ' on invoice ' + (index + 1));
-  const describe = value => Array.isArray(value) ? value.length + ' line items' : value;
+  const describe = value => Array.isArray(value) ? value.length + (value.length === 1 ? ' line item' : ' line items') : value;
   next.history.at(-1).changes = edits.map(field => ({field, before:describe(invoice[field]), after:describe(invoices[index][field])}));
   return next;
 }

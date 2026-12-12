@@ -68,6 +68,30 @@ function pdfLines(items) {
   }).join('\n');
 }
 
+// Digital headers and stamps can coexist with a scan. Check for a substantial
+// raster only when the native text lacks invoice structure. Avoid decoding
+// images or invoking OCR on complete digital invoices.
+async function needsOCR(page, text, ops) {
+  if (text.replace(/\W/g, '').length < 20) return true;
+  if (!ops || (/\b(?:subtotal|sub[- ]total|net amount)\b/i.test(text) &&
+    /\b(?:quantity|qty|units)\b/i.test(text) && /\b(?:total|amount due)\b/i.test(text))) return false;
+  const { fnArray, argsArray } = await page.getOperatorList();
+  return fnArray.some((fn, i) => {
+    const args = argsArray[i];
+    if (fn === ops.paintImageXObject) return args[1] * args[2] >= 90000;
+    if (fn === ops.paintInlineImageXObject) return args[0].width * args[0].height >= 90000;
+    return false;
+  });
+}
+
+function mergePageText(native, recognized) {
+  if (!native.trim()) return recognized;
+  const key = line => line.toLowerCase().replace(/\s+/g, ' ').trim();
+  const known = new Set(native.split('\n').map(key));
+  const extra = recognized.split('\n').filter(line => !known.has(key(line)));
+  return [native, ...extra].join('\n');
+}
+
 export function buildInvoiceGroups(texts, confidence = []) {
   const groups = [];
   let start = 0;
@@ -154,11 +178,11 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
         const page = await doc.getPage(index);
         try {
           let body = pdfLines((await page.getTextContent()).items);
-          if (body.replace(/\W/g, '').length < 20) {
+          if (await needsOCR(page, body, runtime.pdf.OPS)) {
             if (runtime.pdfRasterizer) {
               rasterizer ??= await runtime.pdfRasterizer(bytes);
               const canvas = await rasterizer.page(index);
-              try { body = await recognize(canvas, index-1); }
+              try { body = mergePageText(body, await recognize(canvas, index-1)); }
               finally { canvas.width = 1; canvas.height = 1; }
             } else {
               const view = page.getViewport({ scale: 1 });
@@ -167,7 +191,7 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
               const canvas = runtime.canvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
               try {
                 await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
-                body = await recognize(canvas, index-1);
+                body = mergePageText(body, await recognize(canvas, index-1));
               } finally { canvas.width = 1; canvas.height = 1; }
             }
             ocrPages += 1;
