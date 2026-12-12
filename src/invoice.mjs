@@ -1,7 +1,8 @@
+import { classifyHeading } from './labels.mjs';
 import { semanticSimilarity } from './semantic.mjs';
 const fields = {
   number: [/(?:invoice\s*(?:number|no\.?|#|id|num|ref)|receipt\s*(?:no\.?|#|number)|invoice(?=\s*:))/i, 'invoice number'],
-  date: [/(?:invoice\s*date|issue\s*date|date\s*issued|date)/i, 'date'],
+  date: [/(?:invoice\s*date|issue\s*date|date\s*of\s*issue|date\s*issued|date)/i, 'date'],
   supplier: [/(?:supplier(?:\s+name)?|vendor(?:\s+name)?|seller|billed\s+by|from)/i, 'supplier'],
   customer: [/(?:customer(?:\s+name)?|client(?:\s+name)?|billed\s+to|bill\s+to|buyer)/i, 'customer'],
   subtotal: [/(?:sub[ -]?total|net(?:\s+amount)?)/i, 'subtotal'],
@@ -15,13 +16,23 @@ export const emptyInvoice = () => ({ ...Object.fromEntries(fieldKeys.map(key => 
 const moneyKeys = new Set(['subtotal', 'tax', 'total']);
 
 export function amount(value) {
-  if (typeof value === 'number') return Number.isFinite(value) && Math.abs(value) < 1e12 ? value : null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || Math.abs(value) >= 1e12) return null;
+    const rounded = Math.round(value * 100) / 100;
+    return Math.abs(value - rounded) <= Number.EPSILON * Math.max(1, Math.abs(value)) ? rounded : null;
+  }
   const raw = String(value ?? '').trim();
   if (!raw) return null;
   const negative = /^\([^()]+\)$/.test(raw);
   if (/[()]/.test(raw) && (!negative || raw.includes('-'))) return null;
-  if (/\d\s+\d/.test(raw) && !/^\d{1,3}(?:\s\d{3})+(?:[.,]\d{1,2})?$/.test(raw)) return null;
-  let clean = raw.replace(/[()\s'’£€$₹৳¥]/g, '').replace(new RegExp(currencies.join('|'), 'gi'), '');
+  const unit = '(?:' + currencies.join('|') + '|[£€$₹৳¥])';
+  let clean = negative ? raw.slice(1,-1).trim() : raw;
+  clean = clean.replace(new RegExp('^(-?)' + unit + '\\s*', 'i'), '$1');
+  if (clean === raw || negative && clean === raw.slice(1,-1).trim()) clean = clean.replace(new RegExp('\\s*' + unit + '$', 'i'), '');
+  if (/[\s'’]/.test(clean)) {
+    if (!/^-?\d{1,3}([\s'’])\d{3}(?:\1\d{3})*(?:[.,]\d{1,2})?$/.test(clean)) return null;
+    clean = clean.replace(/[\s'’]/g,'');
+  }
   if (/^-?\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(clean)) clean = clean.replace(/\./g, '').replace(',', '.');
   else if (/^-?\d+,\d{1,2}$/.test(clean)) clean = clean.replace(',', '.');
   else if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(clean)) clean = clean.replace(/,/g, '');
@@ -49,9 +60,9 @@ export function dateValue(value) {
   }
   const us = raw.match(/^([a-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/i);
   if (us) return dateValue(us[2] + ' ' + us[1] + ' ' + us[3]);
-  const names = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+  const names = 'january february march april may june july august september october november december'.split(' ');
   const named = raw.match(/^(\d{1,2})\s+([a-z]{3,9})[ ,]+(\d{4})$/i);
-  if (named) return validDate(Number(named[3]), names.indexOf(named[2].slice(0, 3).toLowerCase()) + 1, Number(named[1]));
+  if (named) return validDate(Number(named[3]), names.findIndex(m => [m, m.slice(0,3)].includes(named[2].toLowerCase())) + 1, Number(named[1]));
   return null;
 }
 
@@ -61,7 +72,7 @@ export function normalize(key, value) {
   const raw = String(value ?? '').trim().slice(0, 240);
   if (key === 'currency') return currencies.includes(raw.toUpperCase()) ? raw.toUpperCase() : null;
   if (key === 'number') return /^[a-z0-9][\p{L}\p{N}\s._/\-]{0,79}$/iu.test(raw) && /\d/.test(raw) ? raw : null;
-  return raw || null;
+  return /^(?:n\/?a|none|null|unknown|tbd|not available|[-–—]+)$/i.test(raw) ? null : raw || null;
 }
 
 function store(invoice, key, value, evidence) {
@@ -76,10 +87,31 @@ function store(invoice, key, value, evidence) {
   }
 }
 
+const fieldBoundary = new RegExp('\\s+(?=(?:' + fieldKeys.map(k => fields[k][0].source).join('|') + ')\\s*[:=])','i');
+const symbolCodes = { '£':['GBP'], '€':['EUR'], '৳':['BDT'], '₹':['INR'], '$':['USD','CAD','AUD','SGD','NZD'], '¥':['JPY','CNY'] };
+function currencyHint(invoice, raw) {
+  const symbols = String(raw).match(/[£€৳₹$¥]/g) ?? [];
+  const codes = String(raw).toUpperCase().match(new RegExp('(?:^|[^A-Z])(' + currencies.join('|') + ')(?=$|[^A-Z])','g')) ?? [];
+  for (const allowed of [...symbols.map(c=>symbolCodes[c]), ...codes.map(c=>[c.replace(/[^A-Z]/g,'')])]) {
+    invoice.unitsAllowed = (invoice.unitsAllowed ?? currencies).filter(c => allowed.includes(c));
+  }
+}
+function finishCurrency(invoice) {
+  const allowed = invoice.unitsAllowed;
+  delete invoice.unitsAllowed;
+  if (!allowed) return;
+  if (!allowed.length || invoice.currency && !allowed.includes(invoice.currency)) {
+    invoice.currency = null;
+    invoice.evidence.currency = 'Conflicting currency symbols or codes. Verify the original.';
+  } else if (allowed.length === 1 && !invoice.currency && !invoice.evidence.currency) {
+    store(invoice, 'currency', allowed[0], 'Currency indicated by monetary values');
+  }
+}
 function fieldLine(line, key) {
   const pattern = fields[key][0].source;
   const explicit = line.match(new RegExp('^' + pattern + '\\s*(?:[:=]|\\s[-–]\\s)\\s*(.+)$', 'i'));
   if (explicit) return explicit[1];
+  if (/[:=]/.test(line)) return;
   const spaced = line.match(new RegExp('^' + pattern + '\\s{2,}(.+)$', 'i'));
   if (spaced) return spaced[1];
   if (moneyKeys.has(key) || key === 'date' || key === 'number' || key === 'currency') {
@@ -104,10 +136,26 @@ export function fromText(text) {
   const invoice = emptyInvoice();
   let inTable = false;
   let pending = null;
-  for (const raw of text.split(/\r?\n/)) {
+  const lines = text.replace(/[：]/g, ':').replace(/(?:sales\s+tax|vat|gst|tax)\s*(?:\(\s*)?\d{1,2}(?:[.,]\d+)?\s*%\s*\)?\s*[:=]?\s*(?=[£€$₹৳¥\d])/ig,'Tax: ');
+  for (const raw of lines.split(/\r?\n/).flatMap(line => {
+    const colon = line.search(/[:=]/);
+    if (colon < 0) return [line];
+    const values = line.slice(colon+1).trim().split(fieldBoundary);
+    values[0] = line.slice(0,colon+1) + ' ' + values[0];
+    return values;
+  })) {
     const line = raw.trim().replace(/[：]/g, ':');
     if (!line) continue;
     const matches = fieldKeys.map(key => [key, fieldLine(line, key)]).filter(([, value]) => value);
+    if (!matches.length && !line.includes('|')) {
+      const parts = line.match(/^([^:=]{4,48})\s*[:=]\s*(.+)$/);
+      const predicted = parts && classifyHeading(parts[1]);
+      if (predicted && normalize(predicted.key, parts[2]) !== null) {
+        matches.push([predicted.key,parts[2]]);
+        invoice.predictions ??= {};
+        invoice.predictions[predicted.key] = {label:parts[1], similarity:predicted.similarity};
+      }
+    }
     const label = line.match(/^(bill to|billed to|customer|client|supplier|vendor|seller):?$/i);
     if (label) { pending = /^(supplier|vendor|seller)$/i.test(label[1]) ? 'supplier' : 'customer'; continue; }
     if (pending && !matches.length && !/[:|]|^(?:description|item|page |invoice|date|total|tax|quantity)/i.test(line)) {
@@ -117,7 +165,10 @@ export function fromText(text) {
     }
     pending = null;
     if (matches.length) {
-      for (const [key, value] of matches) store(invoice, key, value, line);
+      for (const [key, value] of matches) {
+        if (moneyKeys.has(key)) currencyHint(invoice,value);
+        store(invoice, key, value, line);
+      }
       if (matches.some(([key]) => moneyKeys.has(key))) inTable = false;
       continue;
     }
@@ -130,19 +181,18 @@ export function fromText(text) {
       const loose = line.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s+([$£€]?[-\d.,]+)\s+([$£€]?[-\d.,]+)$/);
       const [, description, quantity, unitPrice, lineAmount] = columns.length === 4 ? [null, ...columns] : loose ?? [];
       const item = rowItems({ description, quantity, unitPrice, amount: lineAmount });
-      if (item) invoice.items.push(item);
+      if (item) {
+        currencyHint(invoice,unitPrice);
+        currencyHint(invoice,lineAmount);
+        invoice.items.push(item);
+      }
     }
   }
-  if (!invoice.currency) {
-    const codes = [...new Set(text.match(new RegExp('\\b(?:' + currencies.join('|') + ')\\b', 'g')) ?? [])];
-    if (codes.length === 1) store(invoice, 'currency', codes[0], 'Currency code present in document');
-    const uniqueSymbols = Object.entries({ '£': 'GBP', '€': 'EUR', '৳': 'BDT', '₹': 'INR' }).filter(([symbol]) => text.includes(symbol));
-    if (!invoice.currency && uniqueSymbols.length === 1 && !/[$¥]/.test(text)) store(invoice, 'currency', uniqueSymbols[0][1], 'Unambiguous currency symbol present in document');
-  }
+  finishCurrency(invoice);
   return invoice;
 }
 
-export function fromSheet(rows, name) {
+export function fromSheet(rows, name, startRow = 0) {
   const groups = new Map();
   const output = [];
   for (let index = 0; index < rows.length; index += 1) {
@@ -150,6 +200,7 @@ export function fromSheet(rows, name) {
     const columns = values.map(header);
     const indexes = {};
     for (const key of fieldKeys) indexes[key] = columns.findIndex(value => new RegExp('^' + fields[key][0].source + '$', 'i').test(value));
+    if (indexes.number < 0) indexes.number = columns.findIndex(v => ['invoice', 'receipt', 'invoice ref.', 'invoice #', 'bill no'].includes(v));
     if (indexes.number < 0 || fieldKeys.filter(key => indexes[key] >= 0).length < 3) continue;
     const itemIndexes = Object.fromEntries(Object.entries(itemNames).map(([key, regex]) => [key, columns.findIndex(value => regex.test(value))]));
     itemIndexes.amount = columns.findIndex((value, i) => i !== indexes.total && itemNames.amount.test(value));
@@ -158,14 +209,30 @@ export function fromSheet(rows, name) {
       if (!row.some(value => String(value ?? '').trim())) continue;
       const invoiceNumber = normalize('number', row[indexes.number]);
       const hasInvoiceFields = fieldKeys.some(key => indexes[key] >= 0 && normalize(key, row[indexes[key]]) !== null);
-      if (!hasInvoiceFields) continue;
+      if (!hasInvoiceFields && !row[itemIndexes.description]) continue;
       const parsed = emptyInvoice();
-      for (const key of fieldKeys) if (indexes[key] >= 0) store(parsed, key, row[indexes[key]], name + ' · row ' + (rowIndex + 1) + ' · ' + values[indexes[key]]);
+      for (const key of fieldKeys) if (indexes[key] >= 0) store(parsed, key, row[indexes[key]], name + ' · row ' + (startRow + rowIndex + 1) + ' · ' + values[indexes[key]]);
       const item = rowItems(Object.fromEntries(Object.entries(itemIndexes).map(([key, column]) => [key, row[column]])));
+      for (const key of moneyKeys) currencyHint(parsed, row[indexes[key]]);
+      currencyHint(parsed, row[itemIndexes.unitPrice]);
+      currencyHint(parsed, row[itemIndexes.amount]);
+      finishCurrency(parsed);
+      parsed.source = { sheet:name, row:startRow+rowIndex+1 };
+      if (!hasInvoiceFields && item && output.length) {
+        const last = output.at(-1);
+        if (last.source.row + last.items.length === startRow+rowIndex+1 && last.items.length > 0) {
+          if (parsed.evidence.currency && (!parsed.currency || parsed.currency !== last.currency)) {
+            last.currency = null;
+            last.evidence.currency = 'Conflicting currency on a continuation row.';
+          }
+          last.items.push(item);
+          continue;
+        }
+      }
       const groupKey = JSON.stringify([invoiceKey(parsed), supplierKey(parsed.supplier)]);
       const previous = groups.get(groupKey);
       // Only collapse consistent line rows. Repeated ledger entries must remain reviewable.
-      const append = item && invoiceNumber && previous?.items.length &&
+      const append = item && !parsed.evidence.currency?.startsWith('Conflicting') && invoiceNumber && previous?.items.length &&
         fieldKeys.every(key => parsed[key] === null || previous[key] === null || previous[key] === parsed[key]);
       if (append) {
         for (const key of fieldKeys) if (parsed[key] !== null) store(previous, key, parsed[key], parsed.evidence[key]);
@@ -188,9 +255,17 @@ export function validate(invoice) {
   const output = [];
   for (const key of fieldKeys) if (invoice[key] === null) output.push({ type: 'missing', field: key, message: 'Missing or uncertain ' + fields[key][1] + '.' });
   for (const key of moneyKeys) if (invoice[key] !== null && invoice[key] < 0) output.push({ type: 'amount', field: key, message: fields[key][1] + ' is negative. Check for a credit note.' });
+  if (!invoice.items.length) output.push({ type: 'missing', field: 'items', message: 'No line items to verify. Check the original document.' });
+  if (invoice.ocrConfidence != null && invoice.ocrConfidence < 75 && !invoice.ocrReviewed) output.push({ type:'ocr', field:'source', message:'Low OCR confidence. Check the source before approving.' });
+  for (const [field, prediction] of Object.entries(invoice.predictions ?? {})) {
+    if ((prediction.similarity < 0.999 || /[01]/.test(prediction.label)) && invoice[field] !== null) output.push({type:'prediction',field,message:'Check inferred label “' + prediction.label + '” for ' + fields[field][1] + '.'});
+  }
   const minor = value => Math.round(value * 100);
   if ([invoice.subtotal, invoice.tax, invoice.total].every(value => value !== null) && minor(invoice.subtotal) + minor(invoice.tax) !== minor(invoice.total)) {
     output.push({ type: 'calculation', field: 'total', message: 'Subtotal plus tax does not equal the invoice total.' });
+  }
+  if (invoice.currency === 'JPY' && [invoice.subtotal, invoice.tax, invoice.total, ...invoice.items.map(i => i.amount)].some(v => v !== null && !Number.isInteger(v))) {
+    output.push({type:'amount',field:'currency',message:'Yen totals should be whole amounts.'});
   }
   const complete = invoice.items.length && invoice.items.every(item => item.amount !== null);
   if (complete && invoice.subtotal !== null && invoice.items.reduce((sum, item) => sum + minor(item.amount), 0) !== minor(invoice.subtotal)) {
@@ -200,7 +275,7 @@ export function validate(invoice) {
     if (!item.description || [item.quantity, item.unitPrice, item.amount].some(n => n === null || n < 0)) {
       output.push({ type: 'item', field: 'items', message: 'Verify missing or negative values on item ' + (index + 1) + '.' });
     }
-    if ([item.quantity, item.unitPrice, item.amount].every(value => value !== null) && minor(item.quantity * item.unitPrice) !== minor(item.amount)) {
+    if ([item.quantity, item.unitPrice, item.amount].every(value => value !== null) && Math.round(minor(item.quantity) * minor(item.unitPrice) / 100) !== minor(item.amount)) {
       output.push({ type: 'calculation', field: 'items', message: 'Quantity × unit price differs from the amount on item ' + (index + 1) + '.' });
     }
   }
@@ -209,6 +284,9 @@ export function validate(invoice) {
 
 export const statusLabels = { queued: 'Queued', processing: 'Processing', validated: 'Validated', review: 'Needs review', failed: 'Failed' };
 
+function itemSignature(invoice) {
+  return invoice.items.map(i => JSON.stringify([i.description.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' '), i.quantity, i.unitPrice, i.amount])).sort().join('|');
+}
 export function reconcile(documents) {
   const groups = new Map();
   const output = documents.map(document => ({
@@ -237,11 +315,14 @@ export function reconcile(documents) {
         const otherVendor = supplierKey(peer.invoice.supplier);
         if (vendor && otherVendor && vendor !== otherVendor) continue;
         const diff = ['date', 'customer', 'subtotal', 'tax', 'total', 'currency'].filter(key => entry.invoice[key] !== null && peer.invoice[key] !== null && String(entry.invoice[key]).toLowerCase() !== String(peer.invoice[key]).toLowerCase());
-        const compared = ['total', 'currency'].filter(key => entry.invoice[key] !== null && peer.invoice[key] !== null);
+        const hasItems = entry.invoice.items.length && peer.invoice.items.length;
+        if (hasItems && itemSignature(entry.invoice) !== itemSignature(peer.invoice)) diff.push('items');
+        const complete = hasItems && fieldKeys.every(key => entry.invoice[key] !== null && peer.invoice[key] !== null) &&
+          !validate(entry.invoice).length && !validate(peer.invoice).length;
         const crossSource = entry.document.kind !== peer.document.kind;
-        const type = diff.length ? 'Conflict' : !crossSource ? 'Duplicate' : vendor && otherVendor && compared.length === 2 ? 'Cross-checked' : 'Partial match';
+        const type = diff.length ? 'Conflict' : !crossSource ? 'Duplicate' : vendor && otherVendor && complete ? 'Cross-checked' : 'Partial match';
         for (const [side, other] of [[entry, peer], [peer, entry]]) {
-          side.document.matches.push({ id: other.document.id, name: other.document.name, type, fields: diff, number: side.invoice.number });
+          side.document.matches.push({ id: other.document.id, name: other.document.name, index: side.index, peerIndex: other.index, type, fields: diff, number: side.invoice.number });
           if (type === 'Conflict' || type === 'Duplicate') {
             side.document.issues.push({ type: type.toLowerCase(), index: side.index, field: diff[0] ?? 'number', message: type === 'Conflict' ? 'Invoice differs from ' + other.document.name + ' on ' + diff.join(', ') + '.' : 'Potential duplicate in ' + other.document.name + '.' });
           }
@@ -260,6 +341,10 @@ const words = text => (text.toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}]+
 export function searchDocuments(documents, query, mode = 'keyword') {
   const terms = words(query);
   if (!terms.length) return documents;
+  // Invoice identifiers are atomic. INV-1049 must not return all INV-* results.
+  const identifier = query.trim().match(/^[a-z0-9]+(?:[-/_.][a-z0-9]+)+$/i);
+  if (identifier && /\d/.test(query)) return documents.filter(doc =>
+    [doc.name, doc.text, ...(doc.invoices ?? []).map(i=>i.number)].some(value => value?.toLowerCase().includes(identifier[0].toLowerCase())));
   const candidates = documents.map(document => {
     const values = (document.invoices ?? []).flatMap(invoice => [
       ...fieldKeys.map(key => invoice[key]), ...invoice.items.map(item => item.description),
@@ -276,12 +361,17 @@ export function searchDocuments(documents, query, mode = 'keyword') {
 }
 
 export function correctedInvoice(previous, changes) {
-  const updated = { ...previous, evidence: { ...previous.evidence } };
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes) ||
+      Object.keys(changes).some(key => ![...fieldKeys,'items','confirmUncertain'].includes(key)) ||
+      ('confirmUncertain' in changes && typeof changes.confirmUncertain !== 'boolean')) throw new Error('Invalid correction fields.');
+  const updated = { ...previous, predictions: { ...previous.predictions }, evidence: { ...previous.evidence } };
   for (const key of fieldKeys) {
-    if (!(key in changes) || typeof changes[key] === 'object' && changes[key] !== null) continue;
+    if (!(key in changes)) continue;
+    if (changes[key] !== null && !['string','number'].includes(typeof changes[key])) throw new Error('Invalid field type.');
     const result = normalize(key, changes[key]);
     if (result === null && changes[key] !== null && String(changes[key]).trim()) throw new Error('Enter a valid ' + fields[key][1] + '. Dates use YYYY-MM-DD.');
     if (result === updated[key]) continue;
+    delete updated.predictions[key];
     updated[key] = result;
     updated.evidence[key] = 'Manual correction';
   }
@@ -289,6 +379,7 @@ export function correctedInvoice(previous, changes) {
     if (!Array.isArray(changes.items) || changes.items.length > 5000) throw new Error('Invalid line item list.');
     const items = changes.items.map((item, index) => {
       if (!item || typeof item.description !== 'string' || !item.description.trim()) throw new Error('Enter a description for item ' + (index + 1) + '.');
+      if (['quantity','unitPrice','amount'].some(k => item[k] != null && !['string','number'].includes(typeof item[k]))) throw new Error('Invalid line item.');
       const parsed = rowItems(item);
       if (!parsed || ['quantity', 'unitPrice', 'amount'].some(key => String(item[key] ?? '').trim() && parsed[key] === null)) throw new Error('Check the numbers on item ' + (index + 1) + '.');
       return parsed;
@@ -297,6 +388,10 @@ export function correctedInvoice(previous, changes) {
       updated.items = items;
       updated.evidence.items = 'Manual correction';
     }
+  }
+  if (changes.confirmUncertain === true) {
+    updated.predictions = {};
+    if (updated.ocrConfidence != null) updated.ocrReviewed = true;
   }
   return updated;
 }

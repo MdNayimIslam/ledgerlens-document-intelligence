@@ -9,6 +9,9 @@ import { browserWorkspace } from './browser-store.mjs';
 import { restWorkspace } from './api-client.mjs';
 import { fieldKeys, statusLabels } from './invoice.mjs';
 import './styles.css';
+import { Compare, money, sourceLabel } from './Compare.jsx';
+import { auditWorkbook } from './review.mjs';
+const Preview = React.lazy(() => import('./Preview.jsx'));
 
 const nav = [
   { id: 'all', label: 'Documents', icon: LayoutGrid },
@@ -41,14 +44,22 @@ function FileIcon({ document }) {
   return <span className={'file-icon ' + document.kind.toLowerCase()}><Icon size={17} /></span>;
 }
 
-function Inspector({ document, selection, close, onChange, error, busy }) {
+function Inspector({ workspace, document, selection, close, onChange, error, busy }) {
   const [tab, setTab] = useState('fields');
-  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    const old = globalThis.document.body.style.overflow;
+    globalThis.document.body.style.overflow='hidden';
+    return ()=>{globalThis.document.body.style.overflow=old;};
+  }, []);
+  const [index, setIndex] = useState(selection.startIndex ?? 0);
   const [draft, setDraft] = useState(null);
   const [editorRevision, setEditorRevision] = useState(null);
   const [saved, setSaved] = useState(false);
   const closer = useRef(null);
   const drawer = useRef(null);
+  const proposed = document?.invoices[index];
+  const expectedTotal = proposed?.subtotal != null && proposed.tax != null ?
+    (Math.round(proposed.subtotal*100)+Math.round(proposed.tax*100))/100 : null;
   const title = document?.name ?? selection.name;
   const invoice = document?.invoices[index];
   const issues = document?.issues.filter(issue => issue.index === index) ?? [];
@@ -57,7 +68,7 @@ function Inspector({ document, selection, close, onChange, error, busy }) {
     function closeOnEscape(event) {
       if (event.key === 'Escape') close();
       if (event.key !== 'Tab') return;
-      const buttons = [...drawer.current.querySelectorAll('button:not(:disabled), input, select')];
+      const buttons = [...drawer.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
       const first = buttons.at(0);
       const last = buttons.at(-1);
       if (event.shiftKey && globalThis.document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -84,17 +95,27 @@ function Inspector({ document, selection, close, onChange, error, busy }) {
         {document.error && <div className="notice warning"><AlertCircle size={17} /><div><strong>Processing failed</strong><p>{document.error}</p></div>
           <button onClick={() => onChange('retry', document.id)} className="button secondary" disabled={busy}><RotateCcw size={14} /> Retry</button></div>}
         <div className="tabs">
-          {[['fields', 'Invoice fields'], ['source', 'Source text'], ['matches', 'Matches'], ['history', 'History']].map(([key, label]) =>
+          {[['fields', 'Invoice fields'], ['source', 'Source'], ['matches', 'Matches'], ['history', 'History']].map(([key, label]) =>
             <button key={key} className={tab === key ? 'current' : ''} onClick={() => setTab(key)}>{label}</button>)}
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}
+        {invoice && <div className="provenance"><span>{sourceLabel(invoice) || document.kind}</span>
+          {invoice.ocrConfidence != null && <span>OCR confidence {invoice.ocrConfidence}%</span>}
+          {document.processingMs != null && <span>{document.processingMs.toLocaleString()} ms per file</span>}</div>}
         {tab === 'fields' && invoice && <>
           {document.invoices.length > 1 && <label className="select-label">Invoice
-            <select value={index} onChange={event => { setIndex(Number(event.target.value)); setDraft(null); setSaved(false); }}>
-              {document.invoices.map((entry, position) => <option key={position} value={position}>{entry.number ?? 'Invoice ' + (position + 1)}</option>)}
+            <select disabled={!!draft} value={index} onChange={event => { setIndex(Number(event.target.value)); setDraft(null); setSaved(false); }}>
+              {document.invoices.map((entry, position) => <option key={position} value={position}>{entry.number ?? 'Invoice ' + (position + 1)}{document.issues.some(issue=>issue.index===position) ? ' · Review' : ''}</option>)}
             </select></label>}
           {issues.length > 0 && <section className="notice warning"><AlertCircle size={19} /><div><strong>{issues.length} validation {issues.length === 1 ? 'issue' : 'issues'}</strong>
             <ul>{issues.map((issue, position) => <li key={position}>{issue.message}</li>)}</ul></div></section>}
+          {expectedTotal !== null && invoice.total !== expectedTotal && <div className="suggest">
+            <div><small>Subtotal + tax</small><strong>{money(expectedTotal,invoice.currency)}</strong></div>
+            <button type="button" className="button secondary" onClick={()=>{
+              setSaved(false);
+              if(!draft)setEditorRevision(document.revision);
+              setDraft({...(draft ?? { ...Object.fromEntries(fieldKeys.map(key=>[key, invoice[key] ?? ''])),items:invoice.items }),total:String(expectedTotal)});
+            }} disabled={!!draft}>Review calculated total</button></div>}
           {saved && <p className="saved-message" role="status"><Check size={16} /> Correction saved and validation rerun.</p>}
           <div className="drawer-section-head"><h3>Extracted information</h3>
             {!draft && <button className="button secondary" onClick={() => { setSaved(false); setEditorRevision(document.revision); setDraft({ ...Object.fromEntries(fieldKeys.map(key => [key, invoice[key] ?? ''])), items: invoice.items }); }}>Correct fields</button>}
@@ -121,6 +142,8 @@ function Inspector({ document, selection, close, onChange, error, busy }) {
                 <button type="button" aria-label={'Remove item ' + (pos + 1)} className="icon-button" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== pos) })}><X size={16}/></button>
               </fieldset>)}
             </section>}
+            {draft && issues.some(i=>i.type==='ocr'||i.type==='prediction') &&
+              <label className="confirm-ocr"><input type="checkbox" checked={!!draft.confirmUncertain} onChange={event=>setDraft({...draft,confirmUncertain:event.target.checked})}/> I checked uncertain fields against the original.</label>}
             {draft && <div className="drawer-actions"><button type="button" className="button secondary" onClick={() => setDraft(null)}>Cancel</button><button className="button primary" disabled={busy}>Save corrections</button></div>}
           </form>
           {!draft && <><div className="drawer-section-head"><h3>Line items</h3></div>
@@ -129,9 +152,12 @@ function Inspector({ document, selection, close, onChange, error, busy }) {
           <button className="button secondary json-button" onClick={() => download(new Blob([JSON.stringify(document.invoices, null, 2)], { type: 'application/json' }), document.name.replace(/\.[^.]+$/, '') + '.json')}><ArrowDownToLine size={15} /> Export invoice JSON</button>
         </>}
         {tab === 'fields' && !invoice && !document.error && <p className="muted">Fields will appear after processing finishes.</p>}
-        {tab === 'source' && <pre className="source-text">{document.text || 'Extracted text is not available yet.'}</pre>}
+        {tab === 'source' && <>
+          {invoice && (document.kind==='PDF'||/\.(jpe?g|png)$/i.test(document.name)) &&
+            <React.Suspense fallback={<p className="muted">Loading preview…</p>}><Preview key={index} workspace={workspace} record={document} initialPage={invoice.source?.firstPage ?? 1}/></React.Suspense>}
+          <h3 className="raw-title">Extracted text</h3><pre className="source-text">{document.text || 'Extracted text is not available yet.'}</pre></>}
         {tab === 'matches' && (document.matches.length ? <ul className="activity-list">{document.matches.map((match, position) => <li key={position}><GitCompareArrows size={18} /><div><strong>{match.type}</strong><p>{match.name} · {match.number}{match.fields.length ? ' · ' + match.fields.join(', ') : ''}</p></div></li>)}</ul> : <p className="muted">No matching invoice numbers in the workspace.</p>)}
-        {tab === 'history' && <ol className="activity-list">{[...document.history].reverse().map((entry, position) => <li key={position}><span className="activity-dot" /><div><strong>{entry.action}</strong><p>{new Date(entry.time).toLocaleString()}</p></div></li>)}</ol>}
+        {tab === 'history' && <ol className="activity-list">{[...document.history].reverse().map((entry, position) => <li key={position}><span className="activity-dot" /><div><strong>{entry.action}</strong>{entry.changes?.map(c=><p key={c.field}>{c.field} · {c.before ?? '—'} → {c.after ?? '—'}</p>)}<p>{new Date(entry.time).toLocaleString()}</p></div></li>)}</ol>}
       </>}
     </aside>
   </div>;
@@ -162,6 +188,7 @@ function App() {
   const [banner, setBanner] = useState('');
   const [dragging, setDragging] = useState(false);
   const [help, setHelp] = useState(false);
+  const [exporting,setExporting]=useState(false);
   const [menu, setMenu] = useState(false);
   const [revision, refresh] = useState(0);
   const input = useRef(null);
@@ -180,9 +207,24 @@ function App() {
   const processing = documents.filter(document => document.status === 'queued' || document.status === 'processing').length;
   useEffect(() => {
     if (!workspace || workspace.mode !== 'api' || !processing) return;
-    const handle = setInterval(() => refresh(value => value + 1), 950);
-    return () => clearInterval(handle);
-  }, [workspace, processing]);
+    let stopped = false;
+    let pending = false;
+    const handle = setInterval(async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const jobs = await workspace.progress();
+        if (stopped) return;
+        if (jobs.length !== processing || selection || query) refresh(value => value+1);
+        else {
+          const byId = new Map(jobs.map(job => [job.id,job]));
+          setDocuments(current => current.map(doc=>byId.has(doc.id)?{...doc,...byId.get(doc.id)}:doc));
+        }
+      } catch { if(!stopped) refresh(value=>value+1); }
+      finally { pending = false; }
+    }, 950);
+    return () => {stopped = true;clearInterval(handle);};
+  }, [workspace, processing, selection, query]);
   useEffect(() => {
     if (!workspace) return;
     let dead = false;
@@ -210,6 +252,7 @@ function App() {
   function navigate(next) {
     setPage(next);
     setFilter(next === 'review' ? 'review' : 'all');
+    setHits(null);
     setQuery('');
     setMenu(false);
   }
@@ -227,8 +270,8 @@ function App() {
     finally { setBusy(false); }
   }
 
-  async function demo() {
-    const remaining = seedFiles.filter(name => !documents.some(doc => doc.demo && doc.name === name));
+  async function demo(ocr=false) {
+    const remaining = (ocr ? ['vista-faded-scan.png','quay-scanned.pdf'] : seedFiles).filter(name => !documents.some(doc => doc.demo && doc.name === name));
     if (!remaining.length) {
       navigate('all');
       setBanner('Sample documents are already in your workspace.');
@@ -258,7 +301,9 @@ function App() {
     finally { setBusy(false); }
   }
 
-  function show(document) { setDetail(null); setSelection(document); setDetailError(''); }
+  function show(document, startIndex) {
+    const firstIssue = document.issues[0]?.index;
+    setDetail(null); setSelection({...document,startIndex:startIndex ?? firstIssue ?? 0}); setDetailError(''); }
   function close() { setDetail(null); setSelection(null); setDetailError(''); }
   const heading = nav.find(item => item.id === page)?.label;
 
@@ -276,43 +321,52 @@ function App() {
     </aside>
     <div className="content">
       <header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" onClick={() => setMenu(!menu)} aria-label="Toggle menu"><Menu size={22} /></button><span>Workspace</span><ChevronRight size={14} /><strong>{heading}</strong></div>
-        <button className="button secondary top-demo" onClick={demo} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>
+        <div className="top-actions"><button className="text-button ocr-demo" onClick={()=>demo(true)} disabled={!workspace||busy}><FileImage size={16}/>Try OCR</button>
+        <button className="button secondary top-demo" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button></div>
       </header>
       <main>
         <div className="title-row"><div><h1>{page === 'all' ? 'Document intelligence' : heading}</h1>
           <p>{page === 'all' ? 'Extract, validate, and reconcile invoices in one workspace.' : page === 'review' ? 'Inspect flagged documents and correct extracted values.' : 'Compare invoices across PDF, images, and spreadsheets.'}</p></div>
           <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Plus size={18} /> Upload documents</button></div>
         <input className="visually-hidden" ref={input} type="file" aria-label="Choose documents" multiple accept={accept} onChange={event => { void upload([...event.target.files]); event.target.value = ''; }} />
-        {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search to find related accounting terms. <a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a>.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
+        {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search for related terms. Try OCR loads two synthetic scans. Open Reconciliation for a side-by-side comparison or export the current selection as an Excel audit workbook. <a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a>.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
         {page === 'all' && <div className="cards">{metrics.map(({ key, name, icon: Icon, color, hint }) => <button className={'metric ' + (filter === key && key !== 'all' ? 'selected' : '')} key={key} onClick={() => setFilter(key)}>
           <span className={'metric-icon ' + color}><Icon size={20} /></span><span className="metric-name">{name}</span><strong>{counts[key]}</strong><span className="metric-hint">{hint}</span></button>)}</div>}
         {page === 'all' && <div className={'dropzone ' + (dragging ? 'dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
           onDrop={event => { event.preventDefault(); setDragging(false); void upload([...event.dataTransfer.files]); }}>
-          <div className="drop-icon"><CloudUpload size={27} /></div><div><strong>Drop documents here</strong><p>PDF, JPG, PNG, TIFF, XLSX, XLS, or CSV · Up to 40 MB per file</p></div>
+          <div className="drop-icon"><CloudUpload size={27} /></div><div><strong>Drop documents here</strong><p>PDF, JPG, PNG, TIFF, XLSX, XLS, CSV · 12 files · 40 MB each · 80 MB per batch</p></div>
           <button className="button secondary browse" onClick={() => input.current.click()} disabled={!workspace || busy}>Browse files <ArrowRight size={15} /></button>
         </div>}
         {error && <p className="notification error" role="alert"><AlertCircle size={17} /> {error}<button className="icon-button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></p>}
         {(banner || processing > 0) && <div className="notification" role="status"><span className={processing ? 'processing-dot' : 'complete-dot'} />{processing ? processing + (processing === 1 ? ' document processing' : ' documents in the queue') : banner}<button className="icon-button" onClick={() => setBanner('')} aria-label="Dismiss status"><X size={16} /></button></div>}
-        <section className="table-card" aria-label="Document overview">
-          <div className="table-heading"><div><h2>{page === 'matches' ? 'Matched documents' : page === 'review' ? 'Flagged documents' : 'Documents'}</h2><p>{selected.length} {selected.length === 1 ? 'document' : 'documents'}</p></div>
+        {documents.length>0 && <div className="batch-actions">
+          <span><BadgeCheck size={16}/> {selected.reduce((n,d)=>n+d.invoices.length,0)} invoice records · {selected.reduce((n,d)=>n+(d.ocrPages ?? 0),0)} OCR pages</span>
+          <button className="text-button" disabled={exporting || !selected.length || processing>0} onClick={async ()=>{
+            setExporting(true);
+            try {download(new Blob([await auditWorkbook(selected)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'LedgerLens-audit.xlsx');}
+            catch(err){setError('Export failed. Narrow your selection and retry.');}
+            finally {setExporting(false);}
+          }}><ArrowDownToLine size={15}/>{exporting ? 'Exporting…' : page==='matches' ? 'Export all matches XLSX' : 'Export audit XLSX'}</button></div>}
+        {page==='matches' ? <Compare documents={documents} show={show}/> : <section className="table-card" aria-label="Document overview">
+          <div className="table-heading"><div><h2>{page === 'review' ? 'Flagged documents' : 'Documents'}</h2><p>{selected.length} {selected.length === 1 ? 'document' : 'documents'}</p></div>
             <div className="table-tools"><label className="search"><Search size={17} /><input aria-label="Search documents" placeholder="Search documents…" value={query} maxLength={200} onChange={event => { if (!event.target.value) setHits(null); setQuery(event.target.value); }} /></label>
               <select aria-label="Search mode" value={mode} onChange={event => setMode(event.target.value)}><option value="keyword">Keyword</option><option value="semantic">Concept</option></select>
               {page === 'all' && <select aria-label="Status filter" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option><option value="validated">Validated</option><option value="review">Needs review</option><option value="failed">Failed</option><option value="processing">Processing</option><option value="queued">Queued</option></select>}</div>
           </div>
-          <div className="table-scroll"><table><thead><tr><th>Document</th><th>Invoice ID</th><th>Status</th><th>Added</th><th aria-label="Details"></th></tr></thead>
+          <div className="table-scroll"><table><thead><tr><th>Document</th><th>Invoice ID</th><th>Total</th><th>Status</th><th>Added</th><th aria-label="Details"></th></tr></thead>
             <tbody>{selected.map(document => <tr key={document.id} onClick={() => show(document)}>
               <td><button className="document-button" onClick={event => { event.stopPropagation(); show(document); }}><FileIcon document={document} /><span><strong>{document.name}</strong><small>{document.kind} · {formatBytes(document.size)}{document.demo ? ' · Sample' : ''}</small></span></button></td>
               <td className="mono">{document.invoices[0]?.number ?? '—'}{document.invoices.length > 1 ? ' +' + (document.invoices.length - 1) : ''}</td>
-              <td><Status document={document} /></td><td className="date-cell">{formatDate(document.createdAt)}</td><td><ChevronRight size={16} /></td>
+              <td className="mono">{document.invoices.length===1 ? money(document.invoices[0].total,document.invoices[0].currency) : document.invoices.length ? 'Multiple' : '—'}</td><td><Status document={document} /></td><td className="date-cell">{formatDate(document.createdAt)}</td><td><ChevronRight size={16} /></td>
             </tr>)}</tbody>
           </table></div>
           {!selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
-            {!documents.length && !query && <button className="button secondary" onClick={demo} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
-        </section>
+            {!documents.length && !query && <button className="button secondary" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
+        </section>}
         <footer><span>LedgerLens · Document intelligence prototype</span><button onClick={() => { setHelp(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Workspace guide <ArrowUpRight size={13} /></button></footer>
       </main>
     </div>
-    {selection && <Inspector key={selection.id} document={detail} selection={selection} close={close} onChange={change} error={detailError} busy={busy} />}
+    {selection && <Inspector workspace={workspace} key={selection.id} document={detail} selection={selection} close={close} onChange={change} error={detailError} busy={busy} />}
   </div>;
 }
 

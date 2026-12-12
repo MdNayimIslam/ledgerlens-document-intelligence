@@ -30,8 +30,7 @@ try {
       observations.push({ exactItems, file: item.name, expectedOutcome: item.expected ? 'processed' : 'failed', outcome: 'processed', ms: Math.round(performance.now() - began), units: output.units, ocrPages: output.ocrPages, fieldsCompared, correct, incorrectFields, invoiceCount: output.invoices.length });
       results.push({ ...output, id: String(index), name: item.name, status: 'validated' });
     } catch (error) {
-      const exactItems = (item.expected ?? []).filter((truth, i) =>
-        JSON.stringify(output.invoices[i]?.items) === JSON.stringify(truth.items)).length;
+      const exactItems = 0;
       observations.push({ exactItems, file: item.name, expectedOutcome: item.expected ? 'processed' : 'failed', outcome: 'failed', ms: Math.round(performance.now() - began), error: error.message, fieldsCompared: (item.expected?.length ?? 0) * fieldKeys.length, correct: 0 });
     }
   }

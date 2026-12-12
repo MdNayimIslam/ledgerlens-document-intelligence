@@ -23,13 +23,18 @@ export function transitioned(document, patch, action) {
 
 export function revise(document, index, changes, revision) {
   if (document.revision !== revision) throw new Error('This document has changed. Refresh it and make your edit again.');
-  if (!document.invoices[index]) throw new Error('Invoice not found.');
+  if (!Number.isInteger(index) || !document.invoices[index]) throw new Error('Invoice not found.');
   const invoices = [...document.invoices];
   const invoice = invoices[index];
   invoices[index] = correctedInvoice(invoice, changes);
   const edits = Object.keys(invoices[index].evidence).filter(key => invoice[key] !== invoices[index][key]);
-  if (!edits.length) return document;
-  return transitioned(document, { invoices }, 'Corrected ' + edits.join(', ') + ' on invoice ' + (index + 1));
+  const confirmed = changes.confirmUncertain && (Object.keys(invoice.predictions ?? {}).length || invoice.ocrConfidence != null && !invoice.ocrReviewed);
+  if (!edits.length && !confirmed) return document;
+  const action = [edits.length && 'Corrected ' + edits.join(', '), confirmed && 'Verified against source'].filter(Boolean).join(' · ');
+  const next = transitioned(document, { invoices }, action + ' on invoice ' + (index + 1));
+  const describe = value => Array.isArray(value) ? value.length + ' line items' : value;
+  next.history.at(-1).changes = edits.map(field => ({field, before:describe(invoice[field]), after:describe(invoices[index][field])}));
+  return next;
 }
 
 export function listDocuments(documents, { q = '', mode = 'keyword', status = '' } = {}) {

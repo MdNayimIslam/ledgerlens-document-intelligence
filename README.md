@@ -8,9 +8,10 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 
 1. Open the [live Vercel demo](https://ledgerlens-document-intelligence.vercel.app), or run the React application locally.
 2. Select **Load sample batch**. The workspace processes five actual sample uploads, including a multi-sheet XLSX, a multi-page PDF, and a CSV.
-3. Open **Review queue** and select `studio-INV-1049.pdf`. Its total conflicts with the ledger and with subtotal plus tax.
-4. Select **Correct fields**, then enter `264` for **Total** and save. You can also edit individual line items. The status updates and history records the correction. The **Reconciliation** page shows cross-checked documents.
-5. Open a document to inspect source text and line items, download the original, or export its structured JSON. Use **Concept** mode to match related terms such as *freight* and *shipping*.
+3. Open **Reconciliation**. The register and PDF for INV-1049 differ by USD 14. Select the PDF and open **Source** to compare the original with the extracted text.
+4. Return to **Invoice fields**. Choose **Review calculated total**, verify USD 264 against the register, then save. Check **History** for the change from 250 to 264. Both pairs now agree.
+5. Choose **Try OCR** for a faded PNG and a scanned PDF. Inspect the page source and OCR confidence. In **Concept** mode, search for `freight` to find logistics and transport records.
+6. **Export audit XLSX** downloads six sheets covering the selected documents, their invoices, line items, exceptions, reconciliation and change log. Individual invoices are also available as JSON from the inspector.
 
 Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
 
@@ -20,10 +21,12 @@ Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel
 
 ```sh
 npm ci
-npm run api
+npm run local
 ```
 
-In a second terminal:
+Open [the local app](http://127.0.0.1:4174) and check for **Local API workspace**. This command builds React and serves it alongside the API and SQLite on one loopback port. Use Ctrl+C to stop it.
+
+For development with hot reload, start `npm run api` in one terminal. In a second terminal
 
 ```sh
 npm run dev
@@ -31,7 +34,7 @@ npm run dev
 
 Open the URL printed by Vite. With `npm run api` active, React uses the local REST service. Otherwise the workspace runs locally in the browser. Node 22 may print an experimental SQLite warning. The Express server listens only on loopback and stores uploads and results in `data/ledgerlens.sqlite`.
 
-For a single-process local UI plus API, build once with `VITE_LOCAL_API=true npm run build`, then run `npm run api` and open `http://127.0.0.1:4174`.
+## Verify the project
 
 ```sh
 npm test
@@ -45,4 +48,4 @@ The suite uses an ephemeral localhost port to exercise the real REST interface. 
 
 The Vercel build publishes the browser workspace. React uses IndexedDB for documents and a Web Worker for PDF parsing and OCR. Originals, corrections, and extracted text stay in the user's browser. The English OCR model is served with the application and no third-party API key is needed. The local REST service and its SQLite database run on the user's computer.
 
-This prototype supports English invoice layouts and flags missing or ambiguous values for review. It handles up to 40 MB per document, 12 files at a time, and up to 1,200 pages per PDF. Rates measured on the generated fixture set describe that set. Throughput for large collections of low-quality scanned pages and unattended multi-user operation would require separate testing, shared storage, account authentication, and a continuously running job service.
+This prototype supports English invoice layouts and flags missing or ambiguous values for review. It handles up to 40 MB per document, 12 files and 80 MB per batch, and up to 1,200 pages per PDF. Rates measured on the generated fixture set describe that set. Throughput for large collections of low-quality scanned pages and unattended multi-user operation would require separate testing, shared storage, account authentication, and a continuously running job service.

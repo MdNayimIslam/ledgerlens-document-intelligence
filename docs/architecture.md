@@ -12,6 +12,7 @@ flowchart LR
   WorkerLocal --> Pipeline
   Pipeline --> PDF[PDF.js text and page rendering]
   Pipeline --> OCR[Tesseract LSTM OCR]
+  Pipeline --> Labels[Local field classifier and strict value parsers]
   Pipeline --> Sheets[SheetJS parser]
   Pipeline --> Results[Structured invoices, text, validation, provenance]
   Results --> UI
@@ -24,6 +25,14 @@ PDF text is reconstructed in reading order, page by page. Scanned pages fall bac
 Amounts are normalized and validated in minor units. Reconciliation groups documents by invoice number and rejects matches when both supplier names are known and disagree. Results show value conflicts, possible duplicate documents, partial matches, and cross-checked files. Keyword search uses exact normalized tokens. Concept search uses sparse term vectors built from a small, transparent domain corpus in [semantic.mjs](../src/semantic.mjs). It sums exact token weights (4) and the best related token cosine similarity (at least 0.4) for unmatched query words. It works offline, including courier/freight and diesel/petrol matching. The vocabulary is bounded and does not provide open-domain language understanding.
 
 The preview runs inside one browser origin. Web Locks serialize queue ownership across tabs where supported. In local REST mode a single Node process owns the queue, and on restart any interrupted document is queued again. The source persists before the worker starts. Each edit is checked against the record revision and produces an audit entry.
+
+## Evidence and review
+
+- The parser preserves the source page range or sheet and row. A reviewer can render PDF pages and PNG/JPEG originals locally. TIFF and workbook originals remain downloadable.
+- The [heading classifier](../src/labels.mjs) represents English training labels as word and character-trigram sets. For unknown labels, it uses the nearest label by cosine similarity. It abstains below 0.81 similarity or a 0.12 lead over the next class. The value must still pass the type parser. No model generates missing invoice values.
+- Inexact heading matches and character substitutions need review. OCR uses the lowest page confidence in a grouped invoice. A score below 75 requires source verification. These are heuristic thresholds. OCR scores do not estimate the probability that an invoice is correct.
+- The cross-check compares normalized line items independently of order. Missing evidence yields a partial match. The UI shows the difference between the two totals only if the currencies agree. Corrections require an explicit save. Scalar changes retain before and after values. Item edits retain counts, and the history window holds 100 events.
+- Invoice and item amounts support two decimal places. Yen totals with fractional amounts are flagged. Discounts, withholding and shipping outside the listed items may require manual review.
 
 ## Local database schema
 
@@ -42,6 +51,7 @@ Base URL `http://127.0.0.1:4174/api`.
 | Method | Path | What it returns |
 |---|---|---|
 | GET | `/health` | Service health |
+| GET | `/progress` | Lightweight queue IDs, live status and progress for active documents |
 | POST | `/documents` | Accepts multipart `documents` files and returns queued IDs with HTTP 202 |
 | GET | `/documents?q=freight&mode=semantic&status=review` | Filtered document summaries |
 | GET | `/documents/:id` | Status, extracted text, structured invoices, issues, matches, and history |

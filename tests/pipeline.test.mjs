@@ -14,7 +14,10 @@ for (const f of fixtures) {
     if (!f.expected) return assert.rejects(run, /file contents/);
     const result = await run();
     assert.equal(result.invoices.length, f.expected.length);
-    if (/scan|photo/.test(f.name)) assert.equal(result.ocrPages, 1);
+    if (/scan|photo/.test(f.name)) {
+      assert.equal(result.ocrPages, 1);
+      assert.ok(result.invoices[0].ocrConfidence >= 0 && result.invoices[0].ocrConfidence <= 100);
+    }
     if (/harbour|october-register/.test(f.name)) assert.equal(result.units, 2);
     for (const [i, truth] of f.expected.entries()) {
       for (const field of fieldKeys) assert.equal(result.invoices[i][field], truth[field], field);

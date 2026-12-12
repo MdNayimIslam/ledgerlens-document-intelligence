@@ -9,4 +9,7 @@ The following are English summaries of the implementation goals, not a verbatim 
 - Test a labeled set of fictitious invoices across PDF, PNG, JPEG, TIFF, XLSX, XLS, and CSV. Record exact field matches, observed failures, and actual measured wall time. Run a separate digital PDF load test.
 - Verify the correction, reconciliation, search, and OCR flow in Chrome, including a mobile-sized viewport. Document meaningful limitations.
 
-At runtime, Tesseract uses a trained LSTM recognition model. Invoice fields are extracted using documented parsers and rules. The application does not send documents to a hosted language model and uses no runtime LLM prompts.
+At runtime, Tesseract uses a trained LSTM recognition model. Invoice fields use strict value parsers and a local nearest-neighbour heading classifier. The training vocabulary, decision thresholds and tests are in the repository. The application does not send documents to a hosted language model and uses no runtime LLM prompts.
+
+
+The latest follow-up prompt was “ami chai sob theke advance and best hobe eita er theke R valo hobe na valo kore khuje khuje vul ber koro and eitake advance koro.” It requested a thorough defect search and improvements. Codex used synthetic examples to identify parsing, currency, comparison and reporting errors, added review tools, and verified the resulting application. The developer-generated evaluation set is not an independent external benchmark.

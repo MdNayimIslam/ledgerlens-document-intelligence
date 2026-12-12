@@ -26,6 +26,7 @@ export function createWorkspace({ database = path.resolve('data/ledgerlens.sqlit
   app.use('/api', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.set('X-Content-Type-Options', 'nosniff');
+    if (!['localhost','127.0.0.1','[::1]'].includes(req.hostname)) return res.status(403).json({error:'Local host only.'});
     if (req.get('Sec-Fetch-Site') === 'cross-site') return res.status(403).json({ error: 'Cross-site workspace requests are disabled.' });
     if (req.get('Origin')) {
       try {
@@ -82,9 +83,17 @@ export function createWorkspace({ database = path.resolve('data/ledgerlens.sqlit
   app.get('/api/documents', (req, res) => {
     const { q, mode, status } = req.query;
     if ([q, mode, status].some(value => value !== undefined && typeof value !== 'string')) return res.status(400).json({ error: 'Use a single value per filter.' });
+    if ((mode && !['keyword','semantic'].includes(mode)) || (status && !['validated','review','queued','processing','failed'].includes(status))) return res.status(400).json({error:'Unknown filter.'});
     res.json(listDocuments(all(), { q: q?.slice(0, 200), mode, status }).map(documentSummary));
   });
-  app.post('/api/documents', upload, (req, res) => {
+  app.get('/api/progress', (_req, res) => {
+    res.json(db.prepare(`SELECT id, status, json_extract(payload, '$.progress') AS progress
+      FROM document WHERE status IN ('queued', 'processing') ORDER BY created_at`).all());
+  });
+  app.post('/api/documents', (req,res,next) => {
+    if (Number(req.get('Content-Length')) > MAX_BYTES*2 + 65536) return res.status(413).json({error:'Batch is larger than 80 MB.'});
+    next();
+  }, upload, (req, res) => {
     if (!req.files?.length) return res.status(400).json({ error: 'Select at least one document.' });
     if (req.files.reduce((size, file) => size + file.size, 0) > MAX_BYTES * 2) return res.status(413).json({ error: 'The upload batch is larger than 80 MB.' });
     try {

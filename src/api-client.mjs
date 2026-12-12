@@ -10,6 +10,7 @@ export function restWorkspace(notify) {
   const change = async (url, options) => { await call(url, options); notify(); };
   return {
     mode: 'api',
+    progress: async () => (await call('/progress')).json(),
     list: async (options = {}) => (await call('/documents?' + new URLSearchParams(options))).json(),
     get: async id => (await call('/documents/' + id)).json(),
     upload: async (files, demo) => {

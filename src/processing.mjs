@@ -77,20 +77,29 @@ function pdfLines(items) {
   }).join('\n');
 }
 
-function buildInvoiceGroups(texts) {
+export function buildInvoiceGroups(texts, confidence = []) {
   const groups = [];
-  let current = null;
-  let collected = [];
-  for (const text of texts) {
-    const key = invoiceKey(fromText(text));
-    if (key && current && current !== key) {
-      groups.push(fromText(collected.join('\n')));
-      collected = [];
-    }
-    if (key) current = key;
-    collected.push(text);
+  let start = 0;
+  let active;
+  function emit(end) {
+    const result = fromText(texts.slice(start,end).join('\n'));
+    result.source = { firstPage:start+1, lastPage:end };
+    const scores = confidence.slice(start,end).filter(Number.isFinite);
+    if (scores.length) result.ocrConfidence = Math.min(...scores);
+    groups.push(result);
+    start=end;
   }
-  if (collected.length) groups.push(fromText(collected.join('\n')));
+  for (const [index, text] of texts.entries()) {
+    const next = fromText(text);
+    const key = invoiceKey(next);
+    if (key && active && (invoiceKey(active) !== key ||
+        (next.supplier && active.supplier && next.supplier !== active.supplier) ||
+        (next.total !== null && active.total !== null && next.items.length && active.items.length))) {
+      emit(index);
+    }
+    if (key) active = next;
+  }
+  if (texts.length) emit(texts.length);
   return groups.length ? groups : [emptyInvoice()];
 }
 
@@ -102,6 +111,14 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
   const kind = checkUpload(name, bytes.length);
   const ext = extension(name);
   checkSignature(ext, bytes);
+  const started = performance.now();
+  const confidence = [];
+  const recognize = async (canvas, index) => {
+    const result = await runtime.ocr(canvas);
+    if (typeof result === 'string') return result;
+    confidence[index] = result.confidence;
+    return result.text;
+  };
   let units = 1;
   let ocrPages = 0;
   let text = '';
@@ -121,10 +138,15 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
         const range = XLSX.utils.decode_range(bounds);
         if (range.e.r - range.s.r + 1 > MAX_ROWS || range.e.c - range.s.c + 1 > 100) throw new Error('A sheet exceeds 5,000 rows or 100 columns.');
       }
-      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, UTC: true, blankrows: false, defval: '' }).map(row =>
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, UTC: true, blankrows: true, defval: '' }).map(row =>
         row.map(cell => cell instanceof Date ? cell.toISOString().slice(0, 10) : cell));
-      invoices.push(...fromSheet(rows, sheetName));
-      if (text.length < MAX_TEXT) text += (sheetName + '\n' + rows.map(row => row.join(' | ')).join('\n') + '\n\n').slice(0, MAX_TEXT - text.length);
+      const startRow = sheet['!ref'] ? XLSX.utils.decode_range(sheet['!ref']).s.r : 0;
+      const extracted = fromSheet(rows, sheetName, startRow);
+      if (invoices.length + extracted.length > 10000) throw new Error('Split this workbook into batches of at most 10,000 invoices.');
+      invoices.push(...extracted);
+      if (text.length >= MAX_TEXT) throw new Error('Split the workbook into smaller files. Too much text to index.');
+      text += (sheetName + '\n' + rows.map(row => row.join(' | ')).join('\n') + '\n\n');
+      if (text.length > MAX_TEXT) throw new Error('Split the workbook into smaller files. Too much text to index.');
       onProgress(10 + Math.round((index + 1) * 84 / Math.max(units, 1)));
     }
     if (!invoices.length) invoices = [emptyInvoice()];
@@ -144,7 +166,9 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
           if (body.replace(/\W/g, '').length < 20) {
             if (runtime.pdfRasterizer) {
               rasterizer ??= await runtime.pdfRasterizer(bytes);
-              body = await runtime.ocr(await rasterizer.page(index));
+              const canvas = await rasterizer.page(index);
+              try { body = await recognize(canvas, index-1); }
+              finally { canvas.width = 1; canvas.height = 1; }
             } else {
               const view = page.getViewport({ scale: 1 });
               const scale = Math.min(2.25, 2550 / Math.max(view.width, view.height));
@@ -152,7 +176,7 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
               const canvas = runtime.canvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
               try {
                 await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
-                body = await runtime.ocr(canvas);
+                body = await recognize(canvas, index-1);
               } finally { canvas.width = 1; canvas.height = 1; }
             }
             ocrPages += 1;
@@ -164,7 +188,7 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
         onProgress(10 + Math.round(index * 84 / units));
       }
       text = texts.map((body, index) => 'Page ' + (index + 1) + '\n' + body).join('\n\n');
-      invoices = buildInvoiceGroups(texts);
+      invoices = buildInvoiceGroups(texts, confidence);
     } finally {
       await Promise.all([task.destroy(), rasterizer?.close()]);
     }
@@ -183,7 +207,7 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
         const pixels = context.createImageData(page.width, page.height);
         pixels.data.set(UTIF.toRGBA8(page));
         context.putImageData(pixels, 0, 0);
-        try { texts.push(await runtime.ocr(canvas)); }
+        try { texts.push(await recognize(canvas, texts.length)); }
         finally { canvas.width = 1; canvas.height = 1; }
         ocrPages += 1;
         onProgress(10 + Math.round((index + 1) * 84 / units));
@@ -202,14 +226,14 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-        try { texts.push(await runtime.ocr(canvas)); }
+        try { texts.push(await recognize(canvas, texts.length)); }
         finally { canvas.width = 1; canvas.height = 1; }
       } finally { image.close?.(); }
       ocrPages = 1;
     }
     text = texts.join('\n\n');
-    invoices = buildInvoiceGroups(texts);
+    invoices = buildInvoiceGroups(texts, confidence);
   }
   onProgress(100);
-  return { kind, text: text.slice(0, MAX_TEXT), invoices, units, ocrPages };
+  return { kind, text: text.slice(0, MAX_TEXT), invoices, units, ocrPages, processingMs: Math.round(performance.now()-started) };
 }

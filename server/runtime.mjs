@@ -42,7 +42,8 @@ export const runtime = {
   },
   ocr: async canvas => {
     engine ??= await createOCR('eng', OEM.LSTM_ONLY, { langPath, cacheMethod: 'none' });
-    return (await engine.recognize(canvas.toBuffer('image/png'))).data.text;
+    const { data: { text, confidence } } = await engine.recognize(canvas.toBuffer('image/png'));
+    return { text, confidence };
   },
 };
 export async function closeOCR() {

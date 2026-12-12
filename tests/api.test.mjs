@@ -96,3 +96,23 @@ test('REST reconciles a PDF and two-sheet ledger, then persists a correction acr
   const empty = await fetch(base+'/documents',{method:'POST'});
   assert.equal(empty.status,400);
 });
+
+test('API progress, invalid filters, host checks and unsupported edits', async t => {
+  const workspace = createWorkspace({database:':memory:'});
+  const server = workspace.app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.on('listening',resolve));
+  t.after(async()=>{ await new Promise(resolve=>server.close(resolve)); await workspace.close(); });
+  const base = 'http://127.0.0.1:'+server.address().port+'/api';
+  assert.deepEqual(await (await fetch(base+'/progress')).json(),[]);
+  assert.equal((await fetch(base+'/documents?mode=fuzzy')).status,400);
+  assert.equal((await fetch(base+'/documents?status=unknown')).status,400);
+  const {get}=await import('node:http');
+  const code=await new Promise((resolve,reject)=>get(base+'/documents',{headers:{Host:'untrusted.example'}},r=>{r.resume();resolve(r.statusCode);}).on('error',reject));
+  assert.equal(code,403);
+  const body=new FormData();
+  body.append('documents',new Blob(['Invoice No,Supplier,Total\nX-02,ABC,570']),'a.csv');
+  const [item]=await (await fetch(base+'/documents',{method:'POST',body})).json();
+  const result=await until(async()=> (await fetch(base+'/documents/'+item.id)).json(),d=>d.status==='review');
+  const patch=await fetch(base+'/documents/'+item.id+'/invoices/0',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision:result.revision,changes:{total:[]}})});
+  assert.equal(patch.status,400);
+});

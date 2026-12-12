@@ -18,7 +18,8 @@ const runtime = {
       workerBlobURL: false,
       cacheMethod: 'none',
     });
-    return (await engine.recognize(await canvas.convertToBlob())).data.text;
+    const { data: { text, confidence } } = await engine.recognize(await canvas.convertToBlob());
+    return { text, confidence };
   },
 };
 self.onmessage = async ({ data }) => {

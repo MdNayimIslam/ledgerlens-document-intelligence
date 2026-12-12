@@ -1,4 +1,4 @@
-import { MAX_BATCH } from './processing.mjs';
+import { MAX_BATCH, MAX_BYTES } from './processing.mjs';
 import { documentSummary, listDocuments, newDocument, revise, transitioned } from './workspace.mjs';
 
 function request(operation) {
@@ -107,6 +107,7 @@ export async function browserWorkspace(notify) {
     async get(id) { return listDocuments(await all()).find(document => document.id === id); },
     async upload(files, demo = false) {
       if (files.length > MAX_BATCH) throw new Error('Choose up to 12 documents at a time.');
+      if (files.reduce((n,f)=>n+f.size,0) > MAX_BYTES * 2) throw new Error('The upload batch is larger than 80 MB.');
       const records = files.map(file => newDocument(file.name, file.size, demo));
       await new Promise((resolve, reject) => {
         const tx = db.transaction(['records', 'sources'], 'readwrite');

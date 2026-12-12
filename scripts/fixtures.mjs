@@ -84,6 +84,27 @@ async function scanPdf(canvas) {
   return doc.save();
 }
 
+// Different layout family, with separate columns, page headers and distracting dates.
+async function twoColumnReceipt(){
+  const pdf=await PDFDocument.create();
+  const page=pdf.addPage([612,792]);
+  const font=await pdf.embedFont(StandardFonts.Helvetica);
+  const rows=[
+    ['PURCHASE RECORD','COPY'],
+    ['Bill No: RX-061','Date of issue: 8 June 2026'],
+    ['Merchant name: Pine & Co','Bill to: Oak Studio'],
+    ['Due date: 2026-07-08','Currency: GBP'],
+    ['Description    Qty    Rate    Amount'],
+    ['Print service    4    7.50    30.00'],
+    ['Paper    2    5.00    10.00'],
+    ['Net amount: 40.00'],
+    ['VAT (20%): 8.00'],
+    ['Gross total: 48.00']
+  ];
+  rows.forEach((cols,r)=>cols.forEach((cell,c)=>page.drawText(cell,{font,x:45+275*c,y:720-r*40,size:13})));
+  return pdf.save();
+}
+
 export async function cases() {
   const tiff = makeImage(atlas);
   const image = tiff.getContext('2d').getImageData(0, 0, tiff.width, tiff.height);
@@ -108,6 +129,10 @@ export async function cases() {
         'RC-17,November 8 2026,Paper Co,West,EUR,35,0,35,Paper,2,15,30',
         'RC-17,November 8 2026,Paper Co,West,EUR,35,0,35,Pens,1,5,5'].join('\n')),
     },
+    { name:'two-column-receipt.pdf', bytes:await twoColumnReceipt(), expected:[{
+      number:'RX-061',date:'2026-06-08',supplier:'Pine & Co',customer:'Oak Studio',currency:'GBP',subtotal:40,tax:8,total:48,
+      items:[{description:'Print service',quantity:4,unitPrice:7.5,amount:30},{description:'Paper',quantity:2,unitPrice:5,amount:10}]
+    }]},
     { name: 'damaged.pdf', expected: null, bytes: Buffer.from('not a PDF') },
   ];
   for (const item of dataset) for (const truth of item.expected ?? []) {
@@ -118,7 +143,7 @@ export async function cases() {
 
 export async function writeSamples() {
   await mkdir('public/samples', { recursive: true });
-  for (const item of await cases()) if (item.demo) await writeFile('public/samples/' + item.name, item.bytes);
+  for (const item of await cases()) if (item.demo || ['vista-faded-scan.png','quay-scanned.pdf'].includes(item.name)) await writeFile('public/samples/' + item.name, item.bytes);
 }
 
 export async function largeDigitalPdf(pageCount = 1000) {
