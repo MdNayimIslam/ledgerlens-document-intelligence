@@ -1,0 +1,211 @@
+{
+  "summary": {
+    "inputDocuments": 12,
+    "successful": 11,
+    "unsuccessful": 1,
+    "expectedOutcomeMatches": 12,
+    "extractionAccuracy": 100,
+    "correctFields": 96,
+    "testedFields": 96,
+    "documentSuccessRate": 91.67,
+    "failureRate": 8.33,
+    "medianSuccessfulProcessingMs": 15,
+    "totalMeasuredMs": 3277
+  },
+  "digitalPdfLoadTest": {
+    "pages": 1000,
+    "ocrPages": 0,
+    "sizeBytes": 305391,
+    "ms": 503
+  },
+  "observations": [
+    {
+      "file": "northstar-INV-1048.pdf",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 60,
+      "units": 1,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "studio-INV-1049.pdf",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 3,
+      "units": 1,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "october-register.xlsx",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 7,
+      "units": 2,
+      "ocrPages": 0,
+      "fieldsCompared": 16,
+      "correct": 16,
+      "incorrectFields": [],
+      "invoiceCount": 2
+    },
+    {
+      "file": "harbour-INV-1051.pdf",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 4,
+      "units": 2,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "beryl-INV-1052.csv",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 1,
+      "units": 1,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "northstar-copy.pdf",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 4,
+      "units": 1,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "vista-faded-scan.png",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 764,
+      "units": 1,
+      "ocrPages": 1,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "pine-photo.jpg",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 592,
+      "units": 1,
+      "ocrPages": 1,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "quay-scanned.pdf",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 1170,
+      "units": 1,
+      "ocrPages": 1,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "orbit-legacy.xls",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 15,
+      "units": 1,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "atlas-scan.tiff",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 436,
+      "units": 1,
+      "ocrPages": 1,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "file": "damaged.pdf",
+      "expectedOutcome": "failed",
+      "outcome": "failed",
+      "ms": 0,
+      "error": "The file contents do not match the file type. The file may be corrupt.",
+      "fieldsCompared": 0,
+      "correct": 0
+    }
+  ],
+  "reconciliation": [
+    {
+      "file": "northstar-INV-1048.pdf",
+      "type": "Cross-checked",
+      "peer": "october-register.xlsx"
+    },
+    {
+      "file": "northstar-INV-1048.pdf",
+      "type": "Duplicate",
+      "peer": "northstar-copy.pdf"
+    },
+    {
+      "file": "studio-INV-1049.pdf",
+      "type": "Conflict",
+      "peer": "october-register.xlsx"
+    },
+    {
+      "file": "october-register.xlsx",
+      "type": "Cross-checked",
+      "peer": "northstar-INV-1048.pdf"
+    },
+    {
+      "file": "october-register.xlsx",
+      "type": "Cross-checked",
+      "peer": "northstar-copy.pdf"
+    },
+    {
+      "file": "october-register.xlsx",
+      "type": "Conflict",
+      "peer": "studio-INV-1049.pdf"
+    },
+    {
+      "file": "northstar-copy.pdf",
+      "type": "Duplicate",
+      "peer": "northstar-INV-1048.pdf"
+    },
+    {
+      "file": "northstar-copy.pdf",
+      "type": "Cross-checked",
+      "peer": "october-register.xlsx"
+    }
+  ],
+  "runtime": {
+    "node": "v24.18.1",
+    "architecture": "arm64",
+    "platform": "darwin"
+  }
+}

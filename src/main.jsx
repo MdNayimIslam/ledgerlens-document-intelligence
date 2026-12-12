@@ -1,0 +1,304 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  AlertCircle, ArrowDownToLine, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check,
+  ChevronRight, CircleHelp, CloudUpload, FileCheck2, FileImage, FileSpreadsheet, Files, FileText,
+  FolderOpen, GitCompareArrows, LayoutGrid, Menu, Plus, RotateCcw, Search, ShieldCheck, Sparkles, X,
+} from 'lucide-react';
+import { browserWorkspace } from './browser-store.mjs';
+import { restWorkspace } from './api-client.mjs';
+import { fieldKeys, statusLabels } from './invoice.mjs';
+import './styles.css';
+
+const nav = [
+  { id: 'all', label: 'Documents', icon: LayoutGrid },
+  { id: 'review', label: 'Review queue', icon: FileCheck2 },
+  { id: 'matches', label: 'Reconciliation', icon: GitCompareArrows },
+];
+const docIcons = { PDF: FileText, Image: FileImage, Spreadsheet: FileSpreadsheet };
+const metrics = [
+  { key: 'all', name: 'Total documents', icon: Files, color: 'mint', hint: 'In this workspace' },
+  { key: 'validated', name: 'Validated', icon: BadgeCheck, color: 'green', hint: 'Passed validation checks' },
+  { key: 'review', name: 'Needs review', icon: AlertCircle, color: 'amber', hint: 'Flagged for manual review' },
+  { key: 'failed', name: 'Failed', icon: FileText, color: 'rose', hint: 'Can be reprocessed' },
+];
+const labels = { number: 'Invoice number', date: 'Invoice date', supplier: 'Supplier', customer: 'Customer', subtotal: 'Subtotal', tax: 'Tax', total: 'Total', currency: 'Currency' };
+const seedFiles = [
+  'northstar-INV-1048.pdf', 'studio-INV-1049.pdf', 'october-register.xlsx',
+  'harbour-INV-1051.pdf', 'beryl-INV-1052.csv',
+];
+const accept = '.pdf,.jpg,.jpeg,.png,.tiff,.tif,.xls,.xlsx,.csv';
+const formatDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const formatBytes = size => size < 1024 ? size + ' B' : size < 1048576 ? (size / 1024).toFixed(0) + ' KB' : (size / 1048576).toFixed(1) + ' MB';
+
+function Status({ document }) {
+  const active = document.status === 'processing' || document.status === 'queued';
+  return <span className={'status ' + document.status}><span />{statusLabels[document.status]}{active && document.progress ? ' ' + document.progress + '%' : ''}</span>;
+}
+
+function FileIcon({ document }) {
+  const Icon = docIcons[document.kind] ?? FileText;
+  return <span className={'file-icon ' + document.kind.toLowerCase()}><Icon size={17} /></span>;
+}
+
+function Inspector({ document, selection, close, onChange, error, busy }) {
+  const [tab, setTab] = useState('fields');
+  const [index, setIndex] = useState(0);
+  const [draft, setDraft] = useState(null);
+  const [editorRevision, setEditorRevision] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const closer = useRef(null);
+  const drawer = useRef(null);
+  const title = document?.name ?? selection.name;
+  const invoice = document?.invoices[index];
+  const issues = document?.issues.filter(issue => issue.index === index) ?? [];
+  useEffect(() => { closer.current?.focus(); }, []);
+  useEffect(() => {
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') close();
+      if (event.key !== 'Tab') return;
+      const buttons = [...drawer.current.querySelectorAll('button:not(:disabled), input, select')];
+      const first = buttons.at(0);
+      const last = buttons.at(-1);
+      if (event.shiftKey && globalThis.document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      if (!event.shiftKey && globalThis.document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [close]);
+  async function update(event) {
+    event.preventDefault();
+    const ok = await onChange('correct', document.id, index, draft, editorRevision);
+    if (ok) { setDraft(null); setSaved(true); }
+  }
+  return <div className="drawer-overlay" onClick={close}>
+    <aside ref={drawer} className="drawer" role="dialog" aria-modal="true" aria-label={'Inspect ' + title} onClick={event => event.stopPropagation()}>
+      <header className="drawer-head">
+        <div className="drawer-brand"><FileIcon document={document ?? selection} /><div><span>DOCUMENT DETAILS</span><h2>{title}</h2></div></div>
+        <button className="icon-button" ref={closer} aria-label="Close details" onClick={close}><X size={21} /></button>
+      </header>
+      {document && <>
+        <div className="drawer-meta"><Status document={document} /><span>{formatBytes(document.size)}</span>
+          <button className="text-button" onClick={() => onChange('download', document.id, document.name)}><ArrowDownToLine size={15} /> Original file</button>
+        </div>
+        {document.error && <div className="notice warning"><AlertCircle size={17} /><div><strong>Processing failed</strong><p>{document.error}</p></div>
+          <button onClick={() => onChange('retry', document.id)} className="button secondary" disabled={busy}><RotateCcw size={14} /> Retry</button></div>}
+        <div className="tabs">
+          {[['fields', 'Invoice fields'], ['source', 'Source text'], ['matches', 'Matches'], ['history', 'History']].map(([key, label]) =>
+            <button key={key} className={tab === key ? 'current' : ''} onClick={() => setTab(key)}>{label}</button>)}
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {tab === 'fields' && invoice && <>
+          {document.invoices.length > 1 && <label className="select-label">Invoice
+            <select value={index} onChange={event => { setIndex(Number(event.target.value)); setDraft(null); setSaved(false); }}>
+              {document.invoices.map((entry, position) => <option key={position} value={position}>{entry.number ?? 'Invoice ' + (position + 1)}</option>)}
+            </select></label>}
+          {issues.length > 0 && <section className="notice warning"><AlertCircle size={19} /><div><strong>{issues.length} validation {issues.length === 1 ? 'issue' : 'issues'}</strong>
+            <ul>{issues.map((issue, position) => <li key={position}>{issue.message}</li>)}</ul></div></section>}
+          {saved && <p className="saved-message" role="status"><Check size={16} /> Correction saved and validation rerun.</p>}
+          <div className="drawer-section-head"><h3>Extracted information</h3>
+            {!draft && <button className="button secondary" onClick={() => { setSaved(false); setEditorRevision(document.revision); setDraft(Object.fromEntries(fieldKeys.map(key => [key, invoice[key] ?? '']))); }}>Correct fields</button>}
+          </div>
+          <form className="field-list" onSubmit={update}>
+            {fieldKeys.map(key => <div className="field" key={key}>
+              <label htmlFor={'invoice-' + key}>{labels[key]}</label>
+              {draft ? <input id={'invoice-' + key} value={draft[key]} onChange={event => setDraft(previous => ({ ...previous, [key]: event.target.value }))}
+                placeholder={key === 'date' ? 'YYYY-MM-DD' : 'Missing'} /> :
+                <div><strong className={invoice[key] === null ? 'missing' : ''}>{invoice[key] ?? 'Needs verification'}</strong>
+                  {invoice.evidence[key] && <small title={invoice.evidence[key]}>{invoice.evidence[key]}</small>}</div>}
+            </div>)}
+            {draft && <div className="drawer-actions"><button type="button" className="button secondary" onClick={() => setDraft(null)}>Cancel</button><button className="button primary" disabled={busy}>Save corrections</button></div>}
+          </form>
+          <div className="drawer-section-head"><h3>Line items</h3></div>
+          {invoice.items.length ? <div className="drawer-table"><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
+            <tbody>{invoice.items.map((item, position) => <tr key={position}><td>{item.description}</td><td>{item.quantity ?? '–'}</td><td>{item.unitPrice ?? '–'}</td><td>{item.amount ?? '–'}</td></tr>)}</tbody></table></div> : <p className="muted">No line items extracted.</p>}
+          <button className="button secondary json-button" onClick={() => download(new Blob([JSON.stringify(document.invoices, null, 2)], { type: 'application/json' }), document.name.replace(/\.[^.]+$/, '') + '.json')}><ArrowDownToLine size={15} /> Export invoice JSON</button>
+        </>}
+        {tab === 'fields' && !invoice && !document.error && <p className="muted">Fields will appear after processing finishes.</p>}
+        {tab === 'source' && <pre className="source-text">{document.text || 'Extracted text is not available yet.'}</pre>}
+        {tab === 'matches' && (document.matches.length ? <ul className="activity-list">{document.matches.map((match, position) => <li key={position}><GitCompareArrows size={18} /><div><strong>{match.type}</strong><p>{match.name} · {match.number}{match.fields.length ? ' · ' + match.fields.join(', ') : ''}</p></div></li>)}</ul> : <p className="muted">No matching invoice numbers in the workspace.</p>)}
+        {tab === 'history' && <ol className="activity-list">{[...document.history].reverse().map((entry, position) => <li key={position}><span className="activity-dot" /><div><strong>{entry.action}</strong><p>{new Date(entry.time).toLocaleString()}</p></div></li>)}</ol>}
+      </>}
+    </aside>
+  </div>;
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 20_000);
+}
+
+function App() {
+  const [workspace, setWorkspace] = useState(null);
+  const [documents, setDocuments] = useState([]);
+  const [hits, setHits] = useState(null);
+  const [selection, setSelection] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [page, setPage] = useState('all');
+  const [filter, setFilter] = useState('all');
+  const [query, setQuery] = useState('');
+  const [mode, setMode] = useState('keyword');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [detailError, setDetailError] = useState('');
+  const [banner, setBanner] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [revision, refresh] = useState(0);
+  const input = useRef(null);
+  useEffect(() => {
+    const notify = () => refresh(value => value + 1);
+    const configure = async () => {
+      if (import.meta.env.DEV || import.meta.env.VITE_LOCAL_API === 'true') {
+        const health = await fetch('/api/health').then(response => response.json()).catch(() => null);
+        if (health?.ok) return restWorkspace(notify);
+      }
+      return browserWorkspace(notify);
+    };
+    configure().then(setWorkspace).catch(error => setError(error.message));
+  }, []);
+
+  const processing = documents.filter(document => document.status === 'queued' || document.status === 'processing').length;
+  useEffect(() => {
+    if (!workspace || workspace.mode !== 'api' || !processing) return;
+    const handle = setInterval(() => refresh(value => value + 1), 950);
+    return () => clearInterval(handle);
+  }, [workspace, processing]);
+  useEffect(() => {
+    if (!workspace) return;
+    let dead = false;
+    workspace.list().then(result => { if (!dead) setDocuments(result); }).catch(error => { if (!dead) setError(error.message); });
+    return () => { dead = true; };
+  }, [workspace, revision]);
+  useEffect(() => {
+    if (!query.trim() || !workspace) { setHits(null); return; }
+    let dead = false;
+    const timer = setTimeout(() => {
+      workspace.list({ q: query, mode }).then(result => { if (!dead) setHits(result); }).catch(error => { if (!dead) setError(error.message); });
+    }, 170);
+    return () => { dead = true; clearTimeout(timer); };
+  }, [workspace, query, mode, revision]);
+  useEffect(() => {
+    if (!selection || !workspace) return;
+    let dead = false;
+    workspace.get(selection.id).then(result => { if (!dead) setDetail(result); }).catch(error => { if (!dead) setDetailError(error.message); });
+    return () => { dead = true; };
+  }, [selection, workspace, revision]);
+
+  const selected = (hits ?? documents).filter(document => (page !== 'matches' || document.matches.length) && (filter === 'all' || document.status === filter));
+  const counts = { all: documents.length, validated: 0, review: 0, failed: 0 };
+  for (const document of documents) if (document.status in counts) counts[document.status] += 1;
+  function navigate(next) {
+    setPage(next);
+    setFilter(next === 'review' ? 'review' : 'all');
+    setQuery('');
+    setMenu(false);
+  }
+
+  async function upload(files, demo = false) {
+    if (!workspace || busy || !files.length) return;
+    setError('');
+    setBanner('');
+    setBusy(true);
+    try {
+      await workspace.upload(files, demo);
+      navigate('all');
+      setBanner(files.length + (files.length === 1 ? ' document added' : ' documents added'));
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function demo() {
+    if (documents.some(doc => doc.demo)) {
+      navigate('all');
+      setBanner('Sample documents are already in your workspace.');
+      return;
+    }
+    setBusy(true);
+    let files;
+    try {
+      files = await Promise.all(seedFiles.map(async name => {
+        const response = await fetch('/samples/' + name);
+        if (!response.ok || response.headers.get('Content-Type')?.includes('text/html')) throw new Error('A sample file could not be loaded.');
+        return new File([await response.blob()], name);
+      }));
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+    if (files) await upload(files, true);
+  }
+
+  async function change(action, ...values) {
+    setDetailError('');
+    setBusy(true);
+    try {
+      if (action === 'download') download(await workspace.file(values[0]), values[1]);
+      else await workspace[action](...values);
+      return true;
+    } catch (error) { setDetailError(error.message); return false; }
+    finally { setBusy(false); }
+  }
+
+  function show(document) { setDetail(null); setSelection(document); setDetailError(''); }
+  function close() { setDetail(null); setSelection(null); setDetailError(''); }
+  const heading = nav.find(item => item.id === page)?.label;
+
+  return <div className="layout">
+    <aside className={'sidebar' + (menu ? ' open' : '')}>
+      <button className="brand" onClick={() => navigate('all')}><span className="logo"><FileText size={22} /><span /></span>
+        <span><strong>LedgerLens</strong><small>Invoice intelligence</small></span></button>
+      <span className="nav-caption">WORKSPACE</span>
+      <nav aria-label="Workspace">{nav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => navigate(id)} className={page === id ? 'active' : ''} aria-current={page === id ? 'page' : undefined}>
+        <Icon size={19} />{label}{id === 'review' && counts.review > 0 && <span className="nav-count">{counts.review}</span>}</button>)}</nav>
+      <div className="sidebar-bottom">
+        <button className="guide-button" onClick={() => { setHelp(!help); setMenu(false); }}><CircleHelp size={18} /> How it works <ArrowUpRight size={14} /></button>
+        <div className="privacy"><ShieldCheck size={18} /><span><strong>{workspace?.mode === 'api' ? 'Local API workspace' : 'Private browser workspace'}</strong><small>{workspace?.mode === 'api' ? 'Stored on this computer' : 'Files stay on this device'}</small></span></div>
+      </div>
+    </aside>
+    <div className="content">
+      <header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" onClick={() => setMenu(!menu)} aria-label="Toggle menu"><Menu size={22} /></button><span>Workspace</span><ChevronRight size={14} /><strong>{heading}</strong></div>
+        <button className="button secondary top-demo" onClick={demo} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>
+      </header>
+      <main>
+        <div className="title-row"><div><h1>{page === 'all' ? 'Document intelligence' : heading}</h1>
+          <p>{page === 'all' ? 'Extract, validate, and reconcile invoices in one workspace.' : page === 'review' ? 'Inspect flagged documents and correct extracted values.' : 'Compare invoices across PDF, images, and spreadsheets.'}</p></div>
+          <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Plus size={18} /> Upload documents</button></div>
+        <input className="visually-hidden" ref={input} type="file" aria-label="Choose documents" multiple accept={accept} onChange={event => { void upload([...event.target.files]); event.target.value = ''; }} />
+        {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search to find related accounting terms.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
+        {page === 'all' && <div className="cards">{metrics.map(({ key, name, icon: Icon, color, hint }) => <button className={'metric ' + (filter === key && key !== 'all' ? 'selected' : '')} key={key} onClick={() => setFilter(key)}>
+          <span className={'metric-icon ' + color}><Icon size={20} /></span><span className="metric-name">{name}</span><strong>{counts[key]}</strong><span className="metric-hint">{hint}</span></button>)}</div>}
+        {page === 'all' && <div className={'dropzone ' + (dragging ? 'dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+          onDrop={event => { event.preventDefault(); setDragging(false); void upload([...event.dataTransfer.files]); }}>
+          <div className="drop-icon"><CloudUpload size={27} /></div><div><strong>Drop documents here</strong><p>PDF, JPG, PNG, TIFF, XLSX, XLS, or CSV · Up to 40 MB per file</p></div>
+          <button className="button secondary browse" onClick={() => input.current.click()} disabled={!workspace || busy}>Browse files <ArrowRight size={15} /></button>
+        </div>}
+        {error && <p className="notification error" role="alert"><AlertCircle size={17} /> {error}<button className="icon-button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></p>}
+        {(banner || processing > 0) && <div className="notification" role="status"><span className={processing ? 'processing-dot' : 'complete-dot'} />{processing ? processing + (processing === 1 ? ' document processing' : ' documents in the queue') : banner}<button className="icon-button" onClick={() => setBanner('')} aria-label="Dismiss status"><X size={16} /></button></div>}
+        <section className="table-card" aria-label="Document overview">
+          <div className="table-heading"><div><h2>{page === 'matches' ? 'Matched documents' : page === 'review' ? 'Flagged documents' : 'Documents'}</h2><p>{selected.length} {selected.length === 1 ? 'document' : 'documents'}</p></div>
+            <div className="table-tools"><label className="search"><Search size={17} /><input aria-label="Search documents" placeholder="Search documents…" value={query} maxLength={200} onChange={event => { if (!event.target.value) setHits(null); setQuery(event.target.value); }} /></label>
+              <select aria-label="Search mode" value={mode} onChange={event => setMode(event.target.value)}><option value="keyword">Keyword</option><option value="semantic">Concept</option></select>
+              {page === 'all' && <select aria-label="Status filter" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option><option value="validated">Validated</option><option value="review">Needs review</option><option value="failed">Failed</option><option value="processing">Processing</option><option value="queued">Queued</option></select>}</div>
+          </div>
+          <div className="table-scroll"><table><thead><tr><th>Document</th><th>Invoice ID</th><th>Status</th><th>Added</th><th aria-label="Details"></th></tr></thead>
+            <tbody>{selected.map(document => <tr key={document.id} onClick={() => show(document)}>
+              <td><button className="document-button" onClick={event => { event.stopPropagation(); show(document); }}><FileIcon document={document} /><span><strong>{document.name}</strong><small>{document.kind} · {formatBytes(document.size)}{document.demo ? ' · Sample' : ''}</small></span></button></td>
+              <td className="mono">{document.invoices[0]?.number ?? '—'}{document.invoices.length > 1 ? ' +' + (document.invoices.length - 1) : ''}</td>
+              <td><Status document={document} /></td><td className="date-cell">{formatDate(document.createdAt)}</td><td><ChevronRight size={16} /></td>
+            </tr>)}</tbody>
+          </table></div>
+          {!selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
+            {!documents.length && !query && <button className="button secondary" onClick={demo} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
+        </section>
+        <footer><span>LedgerLens · Document intelligence prototype</span><button onClick={() => { setHelp(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Workspace guide <ArrowUpRight size={13} /></button></footer>
+      </main>
+    </div>
+    {selection && <Inspector key={selection.id} document={detail} selection={selection} close={close} onChange={change} error={detailError} busy={busy} />}
+  </div>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);

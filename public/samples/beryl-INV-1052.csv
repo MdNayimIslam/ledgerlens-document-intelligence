@@ -1,0 +1,2 @@
+﻿Invoice Number,Invoice Date,Supplier,Customer,Subtotal,Tax,Total,Currency,Description,Quantity,Unit Price,Line Total
+INV-1052,2026-10-16,Beryl Software,Briar Consulting,185,18.5,203.5,USD,Office supplies,2,92.5,185
