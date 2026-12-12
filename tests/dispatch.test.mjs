@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDispatcher } from '../src/dispatch.mjs';
+import { createDispatcher, scheduleQueue } from '../src/dispatch.mjs';
 
 const first = { id: 'a', file: new Blob(['sample']) };
 const second = { id: 'b', file: new Blob(['next']) };
@@ -43,4 +43,38 @@ test('document rejection is not a crash and does not repeat malformed inputs', (
   send(first);
   send(second);
   assert.deepEqual(events,[{id:'a',error:'Invalid PDF'},{id:'b',error:'Invalid PDF'}]);
+});
+
+test('an idle tab releases the lock, and the second tab gets its own turn', async () => {
+  const log = [];
+  let tail = Promise.resolve();
+  const locks = {
+    request(name, action) {
+      assert.equal(name, 'ledgerlens-queue');
+      tail = tail.then(action);
+      return tail;
+    },
+  };
+  let finish;
+  const hold = new Promise(resolve => {finish = resolve;});
+  const one = scheduleQueue(locks, async () => { log.push('start'); await hold; log.push('end'); }, assert.fail);
+  const two = scheduleQueue(locks, async () => log.push('next'), assert.fail);
+  const firstPass = one();
+  const secondPass = two();
+  await flush();
+  assert.deepEqual(log,['start']);
+  finish();
+  await Promise.all([firstPass,secondPass]);
+  assert.deepEqual(log,['start','end','next']);
+});
+
+test('a failed drain does not lose a pending upload without Web Locks', async () => {
+  let calls = 0;
+  const failures = [];
+  const kick = scheduleQueue(undefined, async () => {
+    if (++calls === 1) throw new Error('Interrupted');
+  }, e => failures.push(e.message));
+  await Promise.all([kick(), kick()]);
+  assert.equal(calls, 2);
+  assert.deepEqual(failures,['Interrupted']);
 });

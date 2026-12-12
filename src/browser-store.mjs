@@ -1,4 +1,4 @@
-import { createDispatcher } from './dispatch.mjs';
+import { createDispatcher, scheduleQueue } from './dispatch.mjs';
 import { MAX_BATCH, MAX_BYTES } from './upload.mjs';
 import { documentSummary, listDocuments, newDocument, revise, transitioned } from './workspace.mjs';
 
@@ -31,66 +31,54 @@ export async function browserWorkspace(notify) {
       transaction.onabort = () => reject(transaction.error ?? new Error('This browser could not save your document.'));
     });
   }
-  let active;
-  let advancing;
-  async function next() {
-    if (active || advancing) return;
-    advancing = true;
-    try {
-      const queued = (await all()).filter(doc => doc.status === 'queued').sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-      if (!queued) return;
-      const file = await source(queued.id);
-      if (!file) {
-        await save(transitioned(queued, { status: 'failed', error: 'Upload the original file again.' }, 'Source unavailable'));
-        setTimeout(next, 0);
-        return;
-      }
-      active = await save(transitioned(queued, { status: 'processing', progress: 1 }, 'Processing started'));
-      dispatch({ id: active.id, name: active.name, file });
-    } finally { advancing = false; }
-  }
-  let messages = Promise.resolve();
-  const receive = ({ data }) => {
-    messages = messages.then(async () => {
-      if (active?.id !== data.id) return;
-      if (data.progress !== undefined) {
-        if (data.progress - active.progress >= 8) active = await save({ ...active, progress: data.progress });
-        return;
-      }
-      const complete = data.error
-        ? transitioned(active, { status: 'failed', progress: 100, error: data.error }, 'Processing failed')
-        : transitioned(active, { ...data.result, status: 'validated', progress: 100, error: null }, 'Extraction finished');
-      await save(complete);
-      active = null;
-      await next();
-    }).catch(console.error);
-  };
+  let receive;
   const dispatch = createDispatcher(
     () => new Worker(new URL('./browser-worker.mjs', import.meta.url), { type: 'module' }),
     async (job, progress) => (await import('./browser-runtime.mjs')).extractFile(job, progress),
-    receive,
+    event => receive(event.data),
   );
-  let ownsQueue = !('locks' in navigator);
-  if (ownsQueue) await recover();
-  else navigator.locks.request('ledgerlens-queue', async () => {
-    ownsQueue = true;
-    await recover();
-    await new Promise(() => {});
-  }).catch(console.error);
 
-  async function recover() {
-    for (const record of await all()) {
+  async function processOne(queued) {
+    const file = await source(queued.id);
+    if (!file) {
+      await save(transitioned(queued, { status: 'failed', error: 'Upload the original file again.' }, 'Source unavailable'));
+      return;
+    }
+    let active = await save(transitioned(queued, { status: 'processing', progress: 1 }, 'Processing started'));
+    // Serialize progress writes before committing the final extraction.
+    let writes = Promise.resolve();
+    const result = await new Promise(resolve => {
+      receive = data => {
+        if (data.progress === undefined) return resolve(data);
+        writes = writes.then(async () => {
+          if (data.progress - active.progress >= 8) active = await save({ ...active, progress: data.progress });
+        }).catch(console.error);
+      };
+      dispatch({ id: active.id, name: active.name, file });
+    });
+    await writes;
+    const complete = result.error
+      ? transitioned(active, { status: 'failed', progress: 100, error: result.error }, 'Processing failed')
+      : transitioned(active, { ...result.result, status: 'validated', progress: 100, error: null }, 'Extraction finished');
+    await save(complete);
+  }
+
+  async function drain() {
+    const batch = (await all()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (let record of batch) {
       // Refresh only unedited, bundled samples saved before line-total parsing was corrected.
       const outdated = record.revision === 2 && !record.validationErrors;
       const incomplete = record.invoices.length === 0 && record.history.at(-1)?.action === 'Refresh sample extraction';
       if (record.demo && record.kind === 'Spreadsheet' && record.status === 'validated' && (outdated || incomplete)) {
-        await save(transitioned(record, { status: 'queued', progress: 0, invoices: [] }, 'Refresh sample extraction'));
-      } else if (record.status === 'processing') await save(transitioned(record, { status: 'queued', progress: 0 }, 'Resumed after reopening'));
+        record = await save(transitioned(record, { status: 'queued', progress: 0, invoices: [] }, 'Refresh sample extraction'));
+      } else if (record.status === 'processing') record = await save(transitioned(record, { status: 'queued', progress: 0 }, 'Resumed after reopening'));
+      if (record.status === 'queued') await processOne(record);
     }
-    await next();
   }
-  function kick() { if (ownsQueue) return next(); }
-  channel.onmessage = ({ data }) => { notify(); if (data) void kick(); };
+  const kick = scheduleQueue(navigator.locks, drain);
+  void kick();
+  // An already-open sibling can recover work if the uploading tab closes.
+  channel.onmessage = ({ data }) => { notify(); if (data && navigator.locks) void kick(); };
   return {
     mode: 'browser',
     async list(options) { return listDocuments(await all(), options).map(documentSummary); },
@@ -109,8 +97,8 @@ export async function browserWorkspace(notify) {
         tx.onabort = () => reject(tx.error ?? new Error('The batch could not be saved.'));
       });
       notify();
+      void kick();
       channel.postMessage('updated');
-      await kick();
     },
     async correct(id, index, changes, revision) {
       const current = (await all()).find(document => document.id === id);
@@ -129,14 +117,14 @@ export async function browserWorkspace(notify) {
         transaction.onabort = () => reject(new Error(conflict ? 'This document has changed. Reopen it and try again.' : 'The correction could not be saved.'));
       });
       notify();
-      channel.postMessage('updated');
+      channel.postMessage(false);
     },
     async retry(id) {
       const current = (await all()).find(document => document.id === id);
       if (!current || current.status !== 'failed') throw new Error('Only failed documents can be reprocessed.');
       await save(transitioned(current, { status: 'queued', progress: 0, error: null }, 'Reprocessing queued'));
+      void kick();
       channel.postMessage('updated');
-      await kick();
     },
     async file(id) {
       const file = await source(id);

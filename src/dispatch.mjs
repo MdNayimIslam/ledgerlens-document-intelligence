@@ -40,3 +40,15 @@ export function createDispatcher(spawn, fallback, deliver) {
     } catch (error) { failover(error); }
   };
 }
+
+// Hold the cross-tab lock during a drain only. A tab left open overnight
+// should not keep running yesterday's worker for tomorrow's uploads.
+export function scheduleQueue(locks, drain, onError = console.error) {
+  let pending = Promise.resolve();
+  return () => {
+    pending = pending.then(() => locks
+      ? locks.request('ledgerlens-queue', drain)
+      : drain()).catch(onError);
+    return pending;
+  };
+}

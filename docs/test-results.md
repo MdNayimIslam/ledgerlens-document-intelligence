@@ -1,13 +1,17 @@
 # Verification
 
-Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 47 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
+Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 49 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
 
 | Coverage | Tests |
 |---|---:|
-| [Worker recovery, stale events and invalid documents](../tests/dispatch.test.mjs) | 3 |
+| [Cross-tab scheduling, worker recovery, stale events and invalid documents](../tests/dispatch.test.mjs) | 5 |
 | [Extraction, validation, reconciliation, search and corrections](../tests/invoice.test.mjs) | 13 |
 | [Real PDF, OCR and workbook pipelines plus damaged input](../tests/pipeline.test.mjs) | 15 |
 | [REST queue, retry, origins, conflicting edits, source download and SQLite restart](../tests/api.test.mjs) | 3 |
 | [Conflicting evidence, review workflow, local classification and XLSX round trip](../tests/review.test.mjs) | 13 |
 
 The [recording](../public/walkthrough.mp4) shows the initial upload, review, correction, PDF-to-Excel comparison, OCR and concept search. The recording predates the side-by-side comparison, original preview and audit export. In the updated browser build, one PDF and one workbook disagreed by USD 14. A manual correction cleared both flags and preserved the previous total. A faded PNG and scanned PDF processed successfully. The documents view, comparison view and inspector fit a 390-pixel viewport during the check. The [evaluation](evaluation.md) reports extraction and speed separately.
+
+## Two-tab browser check
+
+Two Chrome tabs opened the same empty browser workspace on a local preview of the production build. One ran **Try OCR** while the other loaded the five-file sample batch. Both tabs ended with seven documents, five validated, two requiring review, and zero failed. The two flags were the intentionally inconsistent register and PDF. The scanned PDF produced INV-1055 (USD 121) and the faded PNG produced INV-1053 (USD 231). The XLSX export triggered a download. The Vercel demo also returned both invoice numbers and amounts after an outdated tab was refreshed. When upgrading from an older version, reload all pre-existing tabs once so the old page releases its queue lock.
