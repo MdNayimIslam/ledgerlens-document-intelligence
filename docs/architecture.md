@@ -10,6 +10,8 @@ flowchart LR
   Database ---> WorkerLocal[Node worker thread]
   Worker --> Pipeline[Shared document processing and validation]
   WorkerLocal --> Pipeline
+  UI -->|Document worker failure only| Fallback[In-page processing]
+  Fallback --> Pipeline
   Pipeline --> PDF[PDF.js text and page rendering]
   Pipeline --> OCR[Tesseract LSTM OCR]
   Pipeline --> Labels[Local field classifier and strict value parsers]

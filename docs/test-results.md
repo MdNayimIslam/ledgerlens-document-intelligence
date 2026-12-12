@@ -1,9 +1,10 @@
 # Verification
 
-Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 44 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
+Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 47 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
 
 | Coverage | Tests |
 |---|---:|
+| [Worker recovery, stale events and invalid documents](../tests/dispatch.test.mjs) | 3 |
 | [Extraction, validation, reconciliation, search and corrections](../tests/invoice.test.mjs) | 13 |
 | [Real PDF, OCR and workbook pipelines plus damaged input](../tests/pipeline.test.mjs) | 15 |
 | [REST queue, retry, origins, conflicting edits, source download and SQLite restart](../tests/api.test.mjs) | 3 |

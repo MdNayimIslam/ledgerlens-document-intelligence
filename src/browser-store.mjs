@@ -1,4 +1,5 @@
-import { MAX_BATCH, MAX_BYTES } from './processing.mjs';
+import { createDispatcher } from './dispatch.mjs';
+import { MAX_BATCH, MAX_BYTES } from './upload.mjs';
 import { documentSummary, listDocuments, newDocument, revise, transitioned } from './workspace.mjs';
 
 function request(operation) {
@@ -20,7 +21,6 @@ async function storage() {
 export async function browserWorkspace(notify) {
   const db = await storage();
   const channel = new BroadcastChannel('ledgerlens-notify');
-  let worker;
   const all = () => request(db.transaction('records').objectStore('records').getAll());
   const source = id => request(db.transaction('sources').objectStore('sources').get(id));
   async function save(record) {
@@ -46,12 +46,7 @@ export async function browserWorkspace(notify) {
         return;
       }
       active = await save(transitioned(queued, { status: 'processing', progress: 1 }, 'Processing started'));
-      if (!worker) {
-        worker = new Worker(new URL('./browser-worker.mjs', import.meta.url), { type: 'module' });
-        worker.onmessage = receive;
-        worker.onerror = workerError;
-      }
-      worker.postMessage({ id: active.id, name: active.name, file });
+      dispatch({ id: active.id, name: active.name, file });
     } finally { advancing = false; }
   }
   let messages = Promise.resolve();
@@ -70,16 +65,11 @@ export async function browserWorkspace(notify) {
       await next();
     }).catch(console.error);
   };
-  const workerError = () => {
-    worker?.terminate();
-    worker = null;
-    messages = messages.then(async () => {
-    if (!active) return;
-    await save(transitioned(active, { status: 'failed', error: 'The browser could not start document processing.' }, 'Worker failed'));
-    active = null;
-    await next();
-    }).catch(console.error);
-  };
+  const dispatch = createDispatcher(
+    () => new Worker(new URL('./browser-worker.mjs', import.meta.url), { type: 'module' }),
+    async (job, progress) => (await import('./browser-runtime.mjs')).extractFile(job, progress),
+    receive,
+  );
   let ownsQueue = !('locks' in navigator);
   if (ownsQueue) await recover();
   else navigator.locks.request('ledgerlens-queue', async () => {

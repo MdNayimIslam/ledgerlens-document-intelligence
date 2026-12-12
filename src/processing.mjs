@@ -2,23 +2,14 @@ import XLSX from 'xlsx';
 import UTIF from 'utif';
 import { emptyInvoice, fromSheet, fromText, invoiceKey } from './invoice.mjs';
 
-export const MAX_BYTES = 40 * 1024 * 1024;
-export const MAX_BATCH = 12;
+import { checkUpload, extension } from './upload.mjs';
+export { checkUpload, MAX_BYTES, MAX_BATCH } from './upload.mjs';
+
 const MAX_PIXELS = 16_000_000;
 const MAX_TEXT = 2_000_000;
 const MAX_PAGES = 1200;
 const MAX_ROWS = 5000;
 const magic = (bytes, signature) => signature.every((value, index) => bytes[index] === value);
-const extensions = { pdf: 'PDF', jpg: 'Image', jpeg: 'Image', png: 'Image', tif: 'Image', tiff: 'Image', xlsx: 'Spreadsheet', xls: 'Spreadsheet', csv: 'Spreadsheet' };
-const extension = name => name.split('.').pop().toLowerCase();
-
-export function checkUpload(name, size) {
-  const kind = extensions[extension(name)];
-  if (typeof kind !== 'string') throw new Error('Choose PDF, JPG, PNG, TIFF, XLSX, XLS, or CSV.');
-  if (size < 1) throw new Error('This file is empty.');
-  if (size > MAX_BYTES) throw new Error('This file exceeds the 40 MB document limit.');
-  return kind;
-}
 
 function checkSignature(ext, bytes) {
   if (ext === 'csv') {

@@ -1,5 +1,5 @@
 import { correctedInvoice, reconcile, searchDocuments } from './invoice.mjs';
-import { checkUpload } from './processing.mjs';
+import { checkUpload } from './upload.mjs';
 
 export function newDocument(name, size, demo = false) {
   const label = name.split(/[/\\]/).pop().slice(0, 180);
