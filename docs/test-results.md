@@ -1,18 +1,11 @@
-# Test results
+# Verification
 
-`npm test` passed all eight tests in Node.js 24.
+Run `npm test` with Node.js 24 and Poppler on the PATH. The suite contains 28 tests. See the [test runner output](test-run.txt) for the latest recorded outcome.
 
-| Check | Result |
-|---|---|
-| Extraction from labeled invoice text and line-item rows | Passed |
-| US and European amount formats with rejection of invalid OCR output | Passed |
-| Missing fields and ambiguous dates | Passed |
-| Subtotal, tax, total and line-item validation | Passed |
-| Cross-format reconciliation, duplicates and conflicts | Passed |
-| Concept search using related vocabulary | Passed |
-| Correction audit evidence and stale revisions | Passed |
-| REST batch queue, extraction, search, editing, original download, rejected remote origins and reprocessing | Passed |
+| Coverage | Tests |
+|---|---:|
+| [Extraction, validation, reconciliation, search and corrections](../tests/invoice.test.mjs) | 12 |
+| [Real PDF, OCR and workbook pipelines plus damaged input](../tests/pipeline.test.mjs) | 14 |
+| [REST queue, retry, origins, conflicting edits, source download and SQLite restart](../tests/api.test.mjs) | 2 |
 
-Headless Chrome checks covered processing the sample PDFs, XLSX and CSV, making a correction that cleared the cross-document conflict, OCR on a faded image and scanned PDF, and rejection of a damaged input. The production build was also checked at a 390 CSS-pixel viewport for page overflow and after reloading for workspace persistence.
-
-The [recorded walkthrough](../public/walkthrough.mp4) demonstrates upload, review, correction, PDF-to-Excel comparison, OCR and concept search. See the [evaluation](evaluation.md) for measured accuracy and timing.
+The [recording](../public/walkthrough.mp4) shows the initial upload, review, correction, PDF-to-Excel comparison, OCR and concept search. The current build adds line-item editing and a walkthrough link in the workspace guide. The [evaluation](evaluation.md) reports extraction and speed separately.

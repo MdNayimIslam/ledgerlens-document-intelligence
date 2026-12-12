@@ -55,3 +55,41 @@ test('manual correction records evidence, keeps history and checks revisions', (
   assert.match(amended.history.at(-1).action, /Corrected total/);
   assert.throws(() => revise(amended, 0, { total: '9' }, 0), /changed/);
 });
+
+import { fromSheet } from '../src/invoice.mjs';
+import { transitioned } from '../src/workspace.mjs';
+
+test('zero tax, month-first dates, and a buyer on the following line', () => {
+  const record = fromText('Invoice # A-1\nDate: April 7, 2026\nBill to:\nCedar Ltd\nTax 0\nTotal 9');
+  assert.equal(record.tax, 0);
+  assert.equal(record.total, 9);
+  assert.equal(record.customer, 'Cedar Ltd');
+  assert.equal(record.date, '2026-04-07');
+});
+test('ambiguous totals and malformed numbers are not silently accepted', () => {
+  assert.equal(fromText('Total: 26\nGrand total: 29').total, null);
+  assert.equal(amount('20 12'), null);
+  assert.equal(amount('(-12.00)'), null);
+});
+test('same invoice ID across vendors stays distinct, same-vendor repeated rows get reviewed', () => {
+  const invoices = fromSheet([['Invoice No','Supplier','Total'],['12','A',100],['12','B',234],['12','B',234]],'Ledger');
+  assert.deepEqual(invoices.map(row=>row.total), [100,234,234]);
+  const [doc] = reconcile([{ id:'book', name:'book.xls', invoices, status:'validated' }]);
+  assert.deepEqual(doc.issues.filter(i=>i.type==='duplicate').map(i=>i.index),[1,2]);
+});
+test('item corrections persist validation errors and can clear them', () => {
+  const record = transitioned(newDocument('a.pdf',50), { invoices:[sample] }, 'Extracted');
+  const changed = revise(record,0,{items:[{...sample.items[0], quantity:'4'}]},record.revision);
+  assert.equal(changed.status,'review');
+  assert.equal(changed.validationErrors[0].field,'items');
+  const corrected = revise(changed,0,{items:sample.items},changed.revision);
+  assert.equal(corrected.status,'validated');
+  assert.equal(corrected.validationErrors.length,0);
+});
+
+test('semantic ranking prefers exact terms, then related contexts, without including unrelated expenses', () => {
+  const docs = ['Logistics','Petrol','Freight','Courier'].map(name => ({name}));
+  assert.deepEqual(searchDocuments(docs,'freight','semantic').map(doc=>doc.name),['Freight','Logistics','Courier']);
+  assert.deepEqual(searchDocuments(docs,'diesel','semantic').map(doc=>doc.name),['Petrol']);
+  assert.equal(searchDocuments([{name:'record',invoices:[sample]}],'null').length,0);
+});

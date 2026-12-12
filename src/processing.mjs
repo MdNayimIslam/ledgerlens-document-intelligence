@@ -14,7 +14,7 @@ const extension = name => name.split('.').pop().toLowerCase();
 
 export function checkUpload(name, size) {
   const kind = extensions[extension(name)];
-  if (!kind) throw new Error('Choose PDF, JPG, PNG, TIFF, XLSX, XLS, or CSV.');
+  if (typeof kind !== 'string') throw new Error('Choose PDF, JPG, PNG, TIFF, XLSX, XLS, or CSV.');
   if (size < 1) throw new Error('This file is empty.');
   if (size > MAX_BYTES) throw new Error('This file exceeds the 40 MB document limit.');
   return kind;
@@ -110,7 +110,7 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
   if (kind === 'Spreadsheet') {
     if (ext === 'xlsx') checkWorkbookZip(bytes);
     const source = ext === 'csv' ? new TextDecoder('utf-8', { fatal: true }).decode(bytes) : bytes;
-    const workbook = XLSX.read(source, { type: ext === 'csv' ? 'string' : 'array', cellDates: true, raw: ext === 'csv', sheetRows: MAX_ROWS + 1 });
+    const workbook = XLSX.read(source, { type: ext === 'csv' ? 'string' : 'array', cellDates: true, cellText: false, raw: ext === 'csv', sheetRows: MAX_ROWS + 1 });
     if (workbook.SheetNames.length > 75) throw new Error('The workbook has more than 75 sheets.');
     units = workbook.SheetNames.length;
     invoices = [];
@@ -121,7 +121,8 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
         const range = XLSX.utils.decode_range(bounds);
         if (range.e.r - range.s.r + 1 > MAX_ROWS || range.e.c - range.s.c + 1 > 100) throw new Error('A sheet exceeds 5,000 rows or 100 columns.');
       }
-      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, blankrows: false, defval: '', dateNF: 'yyyy-mm-dd' });
+      const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, UTC: true, blankrows: false, defval: '' }).map(row =>
+        row.map(cell => cell instanceof Date ? cell.toISOString().slice(0, 10) : cell));
       invoices.push(...fromSheet(rows, sheetName));
       if (text.length < MAX_TEXT) text += (sheetName + '\n' + rows.map(row => row.join(' | ')).join('\n') + '\n\n').slice(0, MAX_TEXT - text.length);
       onProgress(10 + Math.round((index + 1) * 84 / Math.max(units, 1)));
@@ -156,8 +157,8 @@ export async function processDocument(name, bytes, runtime, onProgress = () => {
             }
             ocrPages += 1;
           }
-          if (counted > MAX_TEXT) throw new Error('The extracted PDF text exceeds the workspace processing limit.');
           counted += body.length;
+          if (counted > MAX_TEXT) throw new Error('The extracted PDF text exceeds the workspace processing limit.');
           texts.push(body);
         } finally { page.cleanup(); }
         onProgress(10 + Math.round(index * 84 / units));

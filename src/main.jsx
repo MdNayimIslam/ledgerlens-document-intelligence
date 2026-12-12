@@ -97,7 +97,7 @@ function Inspector({ document, selection, close, onChange, error, busy }) {
             <ul>{issues.map((issue, position) => <li key={position}>{issue.message}</li>)}</ul></div></section>}
           {saved && <p className="saved-message" role="status"><Check size={16} /> Correction saved and validation rerun.</p>}
           <div className="drawer-section-head"><h3>Extracted information</h3>
-            {!draft && <button className="button secondary" onClick={() => { setSaved(false); setEditorRevision(document.revision); setDraft(Object.fromEntries(fieldKeys.map(key => [key, invoice[key] ?? '']))); }}>Correct fields</button>}
+            {!draft && <button className="button secondary" onClick={() => { setSaved(false); setEditorRevision(document.revision); setDraft({ ...Object.fromEntries(fieldKeys.map(key => [key, invoice[key] ?? ''])), items: invoice.items }); }}>Correct fields</button>}
           </div>
           <form className="field-list" onSubmit={update}>
             {fieldKeys.map(key => <div className="field" key={key}>
@@ -107,11 +107,25 @@ function Inspector({ document, selection, close, onChange, error, busy }) {
                 <div><strong className={invoice[key] === null ? 'missing' : ''}>{invoice[key] ?? 'Needs verification'}</strong>
                   {invoice.evidence[key] && <small title={invoice.evidence[key]}>{invoice.evidence[key]}</small>}</div>}
             </div>)}
+            {draft && <section className="item-editor">
+              <div className="drawer-section-head"><h3>Line items</h3>
+                <button type="button" className="text-button" onClick={() => setDraft({ ...draft, items: [...draft.items, { description: '', quantity: '', unitPrice: '', amount: '' }] })}><Plus size={15} /> Add item</button>
+              </div>
+              {draft.items.map((item, pos) => <fieldset key={pos}>
+                <legend>Item {pos + 1}</legend>
+                {Object.entries({ description: 'Description', quantity: 'Qty', unitPrice: 'Rate', amount: 'Amount' }).map(([key, label]) =>
+                  <label key={key} className="field">{label}<input aria-label={label + ' for item ' + (pos + 1)} value={item[key] ?? ''} onChange={event => {
+                    const items = draft.items.map((row, i) => i === pos ? { ...row, [key]: event.target.value } : row);
+                    setDraft({ ...draft, items });
+                  }} /></label>)}
+                <button type="button" aria-label={'Remove item ' + (pos + 1)} className="icon-button" onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== pos) })}><X size={16}/></button>
+              </fieldset>)}
+            </section>}
             {draft && <div className="drawer-actions"><button type="button" className="button secondary" onClick={() => setDraft(null)}>Cancel</button><button className="button primary" disabled={busy}>Save corrections</button></div>}
           </form>
-          <div className="drawer-section-head"><h3>Line items</h3></div>
+          {!draft && <><div className="drawer-section-head"><h3>Line items</h3></div>
           {invoice.items.length ? <div className="drawer-table"><table><thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
-            <tbody>{invoice.items.map((item, position) => <tr key={position}><td>{item.description}</td><td>{item.quantity ?? '–'}</td><td>{item.unitPrice ?? '–'}</td><td>{item.amount ?? '–'}</td></tr>)}</tbody></table></div> : <p className="muted">No line items extracted.</p>}
+            <tbody>{invoice.items.map((item, position) => <tr key={position}><td>{item.description}</td><td>{item.quantity ?? '–'}</td><td>{item.unitPrice ?? '–'}</td><td>{item.amount ?? '–'}</td></tr>)}</tbody></table></div> : <p className="muted">No line items extracted.</p>}</>}
           <button className="button secondary json-button" onClick={() => download(new Blob([JSON.stringify(document.invoices, null, 2)], { type: 'application/json' }), document.name.replace(/\.[^.]+$/, '') + '.json')}><ArrowDownToLine size={15} /> Export invoice JSON</button>
         </>}
         {tab === 'fields' && !invoice && !document.error && <p className="muted">Fields will appear after processing finishes.</p>}
@@ -214,7 +228,8 @@ function App() {
   }
 
   async function demo() {
-    if (documents.some(doc => doc.demo)) {
+    const remaining = seedFiles.filter(name => !documents.some(doc => doc.demo && doc.name === name));
+    if (!remaining.length) {
       navigate('all');
       setBanner('Sample documents are already in your workspace.');
       return;
@@ -222,7 +237,7 @@ function App() {
     setBusy(true);
     let files;
     try {
-      files = await Promise.all(seedFiles.map(async name => {
+      files = await Promise.all(remaining.map(async name => {
         const response = await fetch('/samples/' + name);
         if (!response.ok || response.headers.get('Content-Type')?.includes('text/html')) throw new Error('A sample file could not be loaded.');
         return new File([await response.blob()], name);
@@ -268,7 +283,7 @@ function App() {
           <p>{page === 'all' ? 'Extract, validate, and reconcile invoices in one workspace.' : page === 'review' ? 'Inspect flagged documents and correct extracted values.' : 'Compare invoices across PDF, images, and spreadsheets.'}</p></div>
           <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Plus size={18} /> Upload documents</button></div>
         <input className="visually-hidden" ref={input} type="file" aria-label="Choose documents" multiple accept={accept} onChange={event => { void upload([...event.target.files]); event.target.value = ''; }} />
-        {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search to find related accounting terms.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
+        {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search to find related accounting terms. <a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a>.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
         {page === 'all' && <div className="cards">{metrics.map(({ key, name, icon: Icon, color, hint }) => <button className={'metric ' + (filter === key && key !== 'all' ? 'selected' : '')} key={key} onClick={() => setFilter(key)}>
           <span className={'metric-icon ' + color}><Icon size={20} /></span><span className="metric-name">{name}</span><strong>{counts[key]}</strong><span className="metric-hint">{hint}</span></button>)}</div>}
         {page === 'all' && <div className={'dropzone ' + (dragging ? 'dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}

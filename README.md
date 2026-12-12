@@ -6,13 +6,13 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 
 ## Review the application
 
-1. Open the live demo linked in the GitHub About panel, or run the React application locally.
+1. Open the [live Vercel demo](https://ledgerlens-document-intelligence.vercel.app), or run the React application locally.
 2. Select **Load sample batch**. The workspace processes five actual sample uploads, including a multi-sheet XLSX, a multi-page PDF, and a CSV.
 3. Open **Review queue** and select `studio-INV-1049.pdf`. Its total conflicts with the ledger and with subtotal plus tax.
-4. Select **Correct fields**, then enter `264` for **Total**. The status updates and history records the correction. The **Reconciliation** page shows cross-checked documents.
+4. Select **Correct fields**, then enter `264` for **Total** and save. You can also edit individual line items. The status updates and history records the correction. The **Reconciliation** page shows cross-checked documents.
 5. Open a document to inspect source text and line items, download the original, or export its structured JSON. Use **Concept** mode to match related terms such as *freight* and *shipping*.
 
-Watch the [recorded walkthrough](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
+Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
 
 ## Run locally
 

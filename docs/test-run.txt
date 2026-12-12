@@ -1,0 +1,40 @@
+
+> invoice-intelligence@1.0.0 test
+> node --test
+
+✔ REST uploads a batch, extracts, filters, corrects, and reprocesses a failed file (715.740375ms)
+✔ REST reconciles a PDF and two-sheet ledger, then persists a correction across restarts (270.561083ms)
+✔ recognizes complete labels without confusing subtotal and invoice total (1.411875ms)
+✔ handles European and US numbers without guessing an OCR typo (0.181042ms)
+✔ keeps uncertain fields null and refuses ambiguous or impossible dates (0.414417ms)
+✔ flags inconsistent invoice arithmetic (0.124041ms)
+✔ cross-checks spreadsheets, flags copies, and identifies disagreement (1.8955ms)
+✔ concept search finds delivery-related items by synonym (0.672042ms)
+✔ manual correction records evidence, keeps history and checks revisions (3.748542ms)
+✔ zero tax, month-first dates, and a buyer on the following line (0.905209ms)
+✔ ambiguous totals and malformed numbers are not silently accepted (0.231042ms)
+✔ same invoice ID across vendors stays distinct, same-vendor repeated rows get reviewed (1.317ms)
+✔ item corrections persist validation errors and can clear them (0.352416ms)
+✔ semantic ranking prefers exact terms, then related contexts, without including unrelated expenses (0.261333ms)
+✔ pipeline • northstar-INV-1048.pdf (73.173541ms)
+✔ pipeline • studio-INV-1049.pdf (4.403875ms)
+✔ pipeline • october-register.xlsx (7.773583ms)
+✔ pipeline • harbour-INV-1051.pdf (5.280416ms)
+✔ pipeline • beryl-INV-1052.csv (0.688959ms)
+✔ pipeline • northstar-copy.pdf (3.057292ms)
+✔ pipeline • vista-faded-scan.png (774.569125ms)
+✔ pipeline • pine-photo.jpg (589.876708ms)
+✔ pipeline • quay-scanned.pdf (1028.569667ms)
+✔ pipeline • orbit-legacy.xls (3.116875ms)
+✔ pipeline • atlas-scan.tiff (335.999417ms)
+✔ pipeline • alternate-register.csv (0.67775ms)
+✔ pipeline • damaged.pdf (0.286667ms)
+✔ native date cells and numeric entries in Excel (4.223209ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4223.671417

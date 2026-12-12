@@ -51,3 +51,48 @@ test('REST uploads a batch, extracts, filters, corrects, and reprocesses a faile
   const forbidden = await fetch(base + '/documents', { headers: { Origin: 'https://remote.example' } });
   assert.equal(forbidden.status, 403);
 });
+
+test('REST reconciles a PDF and two-sheet ledger, then persists a correction across restarts', async t => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const directory = await mkdtemp(join(tmpdir(), 'ledgerlens-test-'));
+  let workspace, server, base;
+  async function start() {
+    workspace = createWorkspace({ database: join(directory, 'test.sqlite') });
+    server = workspace.app.listen(0,'127.0.0.1');
+    await new Promise(resolve => server.on('listening', resolve));
+    base = 'http://127.0.0.1:' + server.address().port + '/api';
+  }
+  async function stop() {
+    await new Promise(resolve => server.close(resolve));
+    await workspace.close();
+  }
+  await start();
+  t.after(async () => { await stop(); await rm(directory,{recursive:true,force:true}); });
+  const batch = new FormData();
+  for (const name of ['studio-INV-1049.pdf','october-register.xlsx']) {
+    batch.append('documents',new Blob([await readFile(new URL('../public/samples/'+name,import.meta.url))]),name);
+  }
+  const [pdf] = await (await fetch(base+'/documents',{method:'POST',body:batch})).json();
+  const list = async () => (await fetch(base+'/documents?status=review')).json();
+  const reviews = await until(list, docs => docs.length === 2);
+  const record = reviews.find(doc=>doc.id===pdf.id);
+  assert.equal(record.matches[0].type,'Conflict');
+  assert.ok(record.validationErrors.length > 0);
+  const response = await fetch(base+'/documents/'+pdf.id+'/invoices/0',{
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({changes:{total:264},revision:record.revision})
+  });
+  assert.equal((await response.json()).status,'validated');
+  await stop();
+  await start();
+  assert.deepEqual(await list(),[]);
+  const updated = await (await fetch(base+'/documents/'+pdf.id)).json();
+  assert.equal(updated.invoices[0].total,264);
+  assert.equal(updated.matches[0].type,'Cross-checked');
+  assert.equal(updated.validationErrors.length,0);
+  assert.match(updated.history.at(-1).action,/Corrected total/);
+  const empty = await fetch(base+'/documents',{method:'POST'});
+  assert.equal(empty.status,400);
+});

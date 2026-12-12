@@ -21,7 +21,7 @@ flowchart LR
 
 PDF text is reconstructed in reading order, page by page. Scanned pages fall back to Tesseract after rendering. The local API uses Poppler to rasterize scanned PDFs and uses the same OCR model as the browser. Images are decoded, checked for dimensions, and rendered on white at a bounded scale for OCR. TIFF pages are decoded separately. Spreadsheet headers are mapped to invoice fields and matching rows are grouped. Unavailable fields are emitted as JSON null and remain in the review queue.
 
-Amounts are normalized and validated in minor units. Reconciliation groups documents by invoice number and rejects matches when both supplier names are known and disagree. Results show value conflicts, possible duplicate documents, partial matches, and cross-checked files. Keyword search uses exact normalized tokens. Concept search expands a small controlled vocabulary for accounting and office purchases, supports offline review, and is limited to concepts in that vocabulary.
+Amounts are normalized and validated in minor units. Reconciliation groups documents by invoice number and rejects matches when both supplier names are known and disagree. Results show value conflicts, possible duplicate documents, partial matches, and cross-checked files. Keyword search uses exact normalized tokens. Concept search uses sparse term vectors built from a small, transparent domain corpus in [semantic.mjs](../src/semantic.mjs). It sums exact token weights (4) and the best related token cosine similarity (at least 0.4) for unmatched query words. It works offline, including courier/freight and diesel/petrol matching. The vocabulary is bounded and does not provide open-domain language understanding.
 
 The preview runs inside one browser origin. Web Locks serialize queue ownership across tabs where supported. In local REST mode a single Node process owns the queue, and on restart any interrupted document is queued again. The source persists before the worker starts. Each edit is checked against the record revision and produces an audit entry.
 
@@ -29,11 +29,11 @@ The preview runs inside one browser origin. Web Locks serialize queue ownership 
 
 | Table | Key | Stored data |
 |---|---|---|
-| `document` | `id` text UUID | Source bytes and JSON record containing filename, format, size, lifecycle state, progress, timestamps, extracted text, invoices and evidence, revision, and audit history. Stored generated columns for state and creation time index the queue. |
+| `document` | `id` text UUID | Source bytes and JSON record containing filename, format, size, lifecycle state, progress, timestamps, extracted text, invoices and evidence, per-document validation errors, revision, and audit history. Stored generated columns for state and creation time index the queue. |
 | IndexedDB `records` | `id` text UUID | Equivalent JSON record in the hosted browser workspace. |
 | IndexedDB `sources` | Record UUID | Original File object. New files and records are written in a single IndexedDB transaction. |
 
-The cross-document review results are derived from current invoice records on reads. Reconciliation is recomputed after a correction so all affected documents show current status.
+The worker saves a validation snapshot after extraction and each correction in `validationErrors`. The cross-document review results are derived from current invoice records on reads. Reconciliation is recomputed after a correction so all affected documents show current status.
 
 ## REST endpoints
 
@@ -63,3 +63,7 @@ The correction accepts a zero-based invoice index and a body such as `{"changes"
 - PDFs disable dynamic evaluation. XLSX archive size and entries, spreadsheet rows, PDF pages, image dimensions, upload count, and byte size are bounded.
 - The REST listener is loopback-only and rejects remote browser origins. The hosted app sends no invoice content to the Vercel server or to an OCR API.
 - OCR and extraction are tuned for conventional English invoices. Complex layouts, mixed languages, password-protected PDFs, nested tables, and high-volume concurrent production workloads need more coverage.
+
+## Operational limits
+
+The API and browser queue process one document at a time. Keyword and vector matching scan local records, and the reconciliation join runs on the current workspace. Groups over 100 occurrences of a single invoice number are flagged for manual verification to bound pair comparisons. For sustained concurrent use, isolate tenants, move originals into encrypted object storage, add a durable task broker with per-page checkpoints, and index invoice keys and search vectors in a shared database. The prototype has no public REST listener or user accounts.

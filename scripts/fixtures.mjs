@@ -33,14 +33,15 @@ function lines(invoice) {
   ].filter(([, value]) => value !== null);
 }
 
-async function makePdf(invoice, pageCount = 1) {
+async function makePdf(invoice, pageCount = 1, batch = false) {
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   for (let index = 0; index < pageCount; index += 1) {
     const page = doc.addPage([595, 842]);
-    page.drawText(index ? 'Billing notes and supporting details' : 'INVOICE', { x: 56, y: 755, size: 24, font: bold, color: rgb(.12, .32, .24) });
-    const rows = index ? [['Notes', 'Services delivered as agreed.']] : lines(invoice);
+    page.drawText(index && !batch ? 'Billing notes and supporting details' : 'INVOICE', { x: 56, y: 755, size: 24, font: bold, color: rgb(.12, .32, .24) });
+    const rows = batch ? lines({ ...invoice, number: 'BATCH-' + (index + 1) }) :
+      index ? [['Notes', 'Services delivered as agreed.']] : lines(invoice);
     for (const [position, [label, value]] of rows.entries()) {
       const line = ['item', 'table'].includes(label) ? value : label + ': ' + value;
       page.drawText(line, { x: 56, y: 706 - position * 33, size: 15, font: regular });
@@ -87,7 +88,7 @@ export async function cases() {
   const tiff = makeImage(atlas);
   const image = tiff.getContext('2d').getImageData(0, 0, tiff.width, tiff.height);
   const missing = { ...pine, tax: null };
-  return [
+  const dataset = [
     { name: 'northstar-INV-1048.pdf', expected: [northstar], demo: true, bytes: await makePdf(northstar) },
     { name: 'studio-INV-1049.pdf', expected: [studio], demo: true, bytes: await makePdf(studio) },
     { name: 'october-register.xlsx', expected: [northstar, { ...studio, total: 264 }], demo: true, bytes: workbook([['Reconciled', [northstar]], ['Ledger', [{ ...studio, total: 264 }]]], 'xlsx') },
@@ -99,8 +100,20 @@ export async function cases() {
     { name: 'quay-scanned.pdf', expected: [quay], bytes: await scanPdf(makeImage(quay)) },
     { name: 'orbit-legacy.xls', expected: [orbit], bytes: workbook([['Archive', [orbit]]], 'biff8') },
     { name: 'atlas-scan.tiff', expected: [atlas], bytes: new Uint8Array(UTIF.encodeImage(image.data.buffer, tiff.width, tiff.height)) },
+    {
+      name: 'alternate-register.csv',
+      expected: [{ number: 'RC-17', date: '2026-11-08', supplier: 'Paper Co', customer: 'West', currency: 'EUR', subtotal: 35, tax: 0, total: 35,
+        items: [{ description: 'Paper', quantity: 2, unitPrice: 15, amount: 30 }, { description: 'Pens', quantity: 1, unitPrice: 5, amount: 5 }] }],
+      bytes: Buffer.from(['Receipt No,Issue Date,Vendor,Buyer,Currency Code,Net Amount,VAT,Amount Due,Product,Qty,Rate,Line Amount',
+        'RC-17,November 8 2026,Paper Co,West,EUR,35,0,35,Paper,2,15,30',
+        'RC-17,November 8 2026,Paper Co,West,EUR,35,0,35,Pens,1,5,5'].join('\n')),
+    },
     { name: 'damaged.pdf', expected: null, bytes: Buffer.from('not a PDF') },
   ];
+  for (const item of dataset) for (const truth of item.expected ?? []) {
+    truth.items ??= [{ description: 'Office supplies', quantity: 2, unitPrice: truth.subtotal / 2, amount: truth.subtotal }];
+  }
+  return dataset;
 }
 
 export async function writeSamples() {
@@ -109,5 +122,5 @@ export async function writeSamples() {
 }
 
 export async function largeDigitalPdf(pageCount = 1000) {
-  return makePdf(northstar, pageCount);
+  return makePdf(northstar, pageCount, true);
 }

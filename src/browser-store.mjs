@@ -20,14 +20,13 @@ async function storage() {
 export async function browserWorkspace(notify) {
   const db = await storage();
   const channel = new BroadcastChannel('ledgerlens-notify');
-  const worker = new Worker(new URL('./browser-worker.mjs', import.meta.url), { type: 'module' });
+  let worker;
   const all = () => request(db.transaction('records').objectStore('records').getAll());
   const source = id => request(db.transaction('sources').objectStore('sources').get(id));
-  async function save(record, file) {
+  async function save(record) {
     return new Promise((resolve, reject) => {
-      const transaction = db.transaction(file ? ['records', 'sources'] : ['records'], 'readwrite');
+      const transaction = db.transaction(['records'], 'readwrite');
       transaction.objectStore('records').put(record);
-      if (file) transaction.objectStore('sources').put(file, record.id);
       transaction.oncomplete = () => { notify(); channel.postMessage(false); resolve(record); };
       transaction.onabort = () => reject(transaction.error ?? new Error('This browser could not save your document.'));
     });
@@ -43,14 +42,20 @@ export async function browserWorkspace(notify) {
       const file = await source(queued.id);
       if (!file) {
         await save(transitioned(queued, { status: 'failed', error: 'Upload the original file again.' }, 'Source unavailable'));
+        setTimeout(next, 0);
         return;
       }
       active = await save(transitioned(queued, { status: 'processing', progress: 1 }, 'Processing started'));
+      if (!worker) {
+        worker = new Worker(new URL('./browser-worker.mjs', import.meta.url), { type: 'module' });
+        worker.onmessage = receive;
+        worker.onerror = workerError;
+      }
       worker.postMessage({ id: active.id, name: active.name, file });
     } finally { advancing = false; }
   }
   let messages = Promise.resolve();
-  worker.onmessage = ({ data }) => {
+  const receive = ({ data }) => {
     messages = messages.then(async () => {
       if (active?.id !== data.id) return;
       if (data.progress !== undefined) {
@@ -65,10 +70,15 @@ export async function browserWorkspace(notify) {
       await next();
     }).catch(console.error);
   };
-  worker.onerror = async () => {
+  const workerError = () => {
+    worker?.terminate();
+    worker = null;
+    messages = messages.then(async () => {
     if (!active) return;
     await save(transitioned(active, { status: 'failed', error: 'The browser could not start document processing.' }, 'Worker failed'));
     active = null;
+    await next();
+    }).catch(console.error);
   };
   let ownsQueue = !('locks' in navigator);
   if (ownsQueue) await recover();
@@ -80,7 +90,11 @@ export async function browserWorkspace(notify) {
 
   async function recover() {
     for (const record of await all()) {
-      if (record.status === 'processing') await save(transitioned(record, { status: 'queued', progress: 0 }, 'Resumed after reopening'));
+      // Refresh only unedited, bundled samples saved before line-total parsing was corrected.
+      if (record.demo && record.kind === 'Spreadsheet' && !record.validationErrors &&
+          record.revision === 2 && record.status === 'validated') {
+        await save(transitioned(record, { status: 'queued', progress: 0, invoices: [] }, 'Refresh sample extraction'));
+      } else if (record.status === 'processing') await save(transitioned(record, { status: 'queued', progress: 0 }, 'Resumed after reopening'));
     }
     await next();
   }
@@ -93,7 +107,16 @@ export async function browserWorkspace(notify) {
     async upload(files, demo = false) {
       if (files.length > MAX_BATCH) throw new Error('Choose up to 12 documents at a time.');
       const records = files.map(file => newDocument(file.name, file.size, demo));
-      for (const [index, file] of files.entries()) await save(records[index], file);
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(['records', 'sources'], 'readwrite');
+        for (const [index, file] of files.entries()) {
+          tx.objectStore('records').add(records[index]);
+          tx.objectStore('sources').add(file, records[index].id);
+        }
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error ?? new Error('The batch could not be saved.'));
+      });
+      notify();
       channel.postMessage('updated');
       await kick();
     },

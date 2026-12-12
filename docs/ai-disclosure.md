@@ -2,7 +2,7 @@
 
 This assessment was developed with OpenAI Codex. Assistance covered planning, writing and reviewing source code, creating fictitious test fixtures, running tests, debugging, documenting results, and preparing the walkthrough. Generated source and metrics are included for review and reproduction.
 
-Representative implementation prompts used for this exercise:
+The following are English summaries of the implementation goals, not a verbatim chat transcript. The follow-up review request was “valo kore sob kisu deeply check koro” (check everything carefully).
 
 - Implement the provided invoice document-intelligence assessment with a React workspace and a REST API. Include format detection, OCR, structured fields, evidence, validation, and cross-document reconciliation. Preserve missing and uncertain values as null.
 - Build a queue that reports progress, retains originals for retries, and records corrections. Keep files local in the hosted demonstration and provide an independently runnable REST service with persistent local storage.

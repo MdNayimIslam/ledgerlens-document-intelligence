@@ -35,7 +35,7 @@ export function createWorkspace({ database = path.resolve('data/ledgerlens.sqlit
     }
     next();
   });
-  app.use('/api', express.json({ limit: '64kb' }));
+  app.use('/api', express.json({ limit: '2mb' }));
   const upload = multer({ storage: multer.memoryStorage(), limits: { files: MAX_BATCH, fileSize: MAX_BYTES, fields: 1 } }).array('documents', MAX_BATCH);
 
   let worker;
@@ -85,7 +85,7 @@ export function createWorkspace({ database = path.resolve('data/ledgerlens.sqlit
     res.json(listDocuments(all(), { q: q?.slice(0, 200), mode, status }).map(documentSummary));
   });
   app.post('/api/documents', upload, (req, res) => {
-    if (!req.files.length) return res.status(400).json({ error: 'Select at least one document.' });
+    if (!req.files?.length) return res.status(400).json({ error: 'Select at least one document.' });
     if (req.files.reduce((size, file) => size + file.size, 0) > MAX_BYTES * 2) return res.status(413).json({ error: 'The upload batch is larger than 80 MB.' });
     try {
       const incoming = req.files.map(file => newDocument(file.originalname, file.size, req.body.demo === 'true'));

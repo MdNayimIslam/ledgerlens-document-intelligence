@@ -1,25 +1,30 @@
 {
   "summary": {
-    "inputDocuments": 12,
-    "successful": 11,
+    "inputDocuments": 13,
+    "successful": 12,
     "unsuccessful": 1,
-    "expectedOutcomeMatches": 12,
+    "expectedOutcomeMatches": 13,
     "extractionAccuracy": 100,
-    "correctFields": 96,
-    "testedFields": 96,
-    "documentSuccessRate": 91.67,
-    "failureRate": 8.33,
-    "medianSuccessfulProcessingMs": 15,
-    "totalMeasuredMs": 3277
+    "exactItemLists": 13,
+    "expectedItemLists": 13,
+    "correctFields": 104,
+    "testedFields": 104,
+    "documentSuccessRate": 92.31,
+    "failureRate": 7.69,
+    "medianSuccessfulProcessingMs": 5.5,
+    "totalMeasuredMs": 2765
   },
   "digitalPdfLoadTest": {
+    "invoices": 1000,
+    "distinctNumbers": 1000,
     "pages": 1000,
     "ocrPages": 0,
-    "sizeBytes": 305391,
-    "ms": 503
+    "sizeBytes": 623916,
+    "ms": 699
   },
   "observations": [
     {
+      "exactItems": 1,
       "file": "northstar-INV-1048.pdf",
       "expectedOutcome": "processed",
       "outcome": "processed",
@@ -32,6 +37,7 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "studio-INV-1049.pdf",
       "expectedOutcome": "processed",
       "outcome": "processed",
@@ -44,6 +50,7 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 2,
       "file": "october-register.xlsx",
       "expectedOutcome": "processed",
       "outcome": "processed",
@@ -56,6 +63,7 @@
       "invoiceCount": 2
     },
     {
+      "exactItems": 1,
       "file": "harbour-INV-1051.pdf",
       "expectedOutcome": "processed",
       "outcome": "processed",
@@ -68,6 +76,7 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "beryl-INV-1052.csv",
       "expectedOutcome": "processed",
       "outcome": "processed",
@@ -80,10 +89,11 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "northstar-copy.pdf",
       "expectedOutcome": "processed",
       "outcome": "processed",
-      "ms": 4,
+      "ms": 3,
       "units": 1,
       "ocrPages": 0,
       "fieldsCompared": 8,
@@ -92,10 +102,11 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "vista-faded-scan.png",
       "expectedOutcome": "processed",
       "outcome": "processed",
-      "ms": 764,
+      "ms": 777,
       "units": 1,
       "ocrPages": 1,
       "fieldsCompared": 8,
@@ -104,10 +115,11 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "pine-photo.jpg",
       "expectedOutcome": "processed",
       "outcome": "processed",
-      "ms": 592,
+      "ms": 551,
       "units": 1,
       "ocrPages": 1,
       "fieldsCompared": 8,
@@ -116,10 +128,11 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "quay-scanned.pdf",
       "expectedOutcome": "processed",
       "outcome": "processed",
-      "ms": 1170,
+      "ms": 1020,
       "units": 1,
       "ocrPages": 1,
       "fieldsCompared": 8,
@@ -128,10 +141,11 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "orbit-legacy.xls",
       "expectedOutcome": "processed",
       "outcome": "processed",
-      "ms": 15,
+      "ms": 3,
       "units": 1,
       "ocrPages": 0,
       "fieldsCompared": 8,
@@ -140,10 +154,11 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
       "file": "atlas-scan.tiff",
       "expectedOutcome": "processed",
       "outcome": "processed",
-      "ms": 436,
+      "ms": 335,
       "units": 1,
       "ocrPages": 1,
       "fieldsCompared": 8,
@@ -152,6 +167,20 @@
       "invoiceCount": 1
     },
     {
+      "exactItems": 1,
+      "file": "alternate-register.csv",
+      "expectedOutcome": "processed",
+      "outcome": "processed",
+      "ms": 1,
+      "units": 1,
+      "ocrPages": 0,
+      "fieldsCompared": 8,
+      "correct": 8,
+      "incorrectFields": [],
+      "invoiceCount": 1
+    },
+    {
+      "exactItems": 0,
       "file": "damaged.pdf",
       "expectedOutcome": "failed",
       "outcome": "failed",
