@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 428 246" fill="none">
+ <defs>
+  <linearGradient id="tray" x2=".82" y2="1"><stop stop-color="#a6faff"/><stop offset=".45" stop-color="#61caff"/><stop offset=".75" stop-color="#417bff"/><stop offset="1" stop-color="#3252e4"/></linearGradient>
+  <linearGradient id="sheet" x1=".65" x2=".45" y2="1"><stop stop-color="#fff"/><stop offset=".62" stop-color="#dcf1ff"/><stop offset="1" stop-color="#7985ff"/></linearGradient>
+  <linearGradient id="back" x2=".55" y2="1"><stop stop-color="#80caff"/><stop offset=".75" stop-color="#523ed1"/><stop offset="1" stop-color="#232297"/></linearGradient>
+  <linearGradient id="edge" x2=".5" y2="1"><stop stop-color="#fff"/><stop offset=".57" stop-color="#ccfaff"/><stop offset="1" stop-color="#6e93ff"/></linearGradient>
+  <linearGradient id="coin" x1=".12" x2=".8" y2="1"><stop stop-color="#dbfffc"/><stop offset=".34" stop-color="#67ffe6"/><stop offset="1" stop-color="#0fb8c3"/></linearGradient>
+  <filter id="shadow" x="-60%" y="-100%" width="220%" height="300%"><feDropShadow dx="1" dy="11" stdDeviation="9" flood-color="#130a86" flood-opacity=".42"/></filter>
+  <filter id="blur" x="-80%" y="-150%" width="260%" height="400%"><feGaussianBlur stdDeviation="10"/></filter>
+ </defs>
+ <g opacity=".27" stroke="#b6ecff" stroke-width=".9" transform="rotate(-22 240 129)">
+  <ellipse cx="240" cy="129" rx="209" ry="81"/><ellipse cx="240" cy="129" rx="243" ry="109"/><ellipse cx="240" cy="129" rx="288" ry="140"/>
+ </g>
+ <ellipse cx="228" cy="210" rx="109" ry="11" fill="#1b178e" opacity=".46" filter="url(#blur)"/>
+ <g transform="rotate(-10 220 125)" filter="url(#shadow)">
+  <path d="M129 175 119 82Q118 70 129 70H172L189 85H301Q311 85 312 96L318 183Q318 197 303 197H146Q131 197 129 175" fill="url(#back)" stroke="url(#edge)" stroke-width="1.8"/>
+  <g transform="rotate(20 238 97)"><rect x="165" y="47" width="139" height="134" rx="12" fill="#92b3ff" stroke="#e3f7ff" stroke-width="2"/></g>
+  <g transform="rotate(5 220 97)">
+   <rect x="152" y="28" width="133" height="153" rx="12" fill="url(#sheet)" stroke="white" stroke-width="2"/>
+   <rect x="169" y="48" width="39" height="8" rx="4" fill="#6490ff"/>
+   <path d="M170 70h95m-95 14h64m-64 14h87" stroke="#aac9fb" stroke-width="5" stroke-linecap="round"/>
+   <path d="M244 56v-5m8 5V46m8 10V40" stroke="#88aaff" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <path d="M131 182l11-63q2-14 14-14h156q18 0 14 15l-13 65q-2 13-16 13H146q-18 0-15-16" fill="url(#tray)" stroke="url(#edge)" stroke-width="2.5"/>
+  <path d="M135 180l10-58q2-13 12-13h155" stroke="white" stroke-opacity=".55" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M136 184Q204 136 317 151L325 118Q328 106 311 106H156Q146 106 143 118Z" fill="#eefcff" opacity=".11"/>
+  <path d="M158 179h35" stroke="#f8feff" stroke-width="5" stroke-linecap="round" opacity=".7"/>
+ </g>
+ <g filter="url(#shadow)"><circle cx="312" cy="161" r="33" fill="#2078cc"/><circle cx="310" cy="158" r="32" fill="url(#coin)" stroke="#c2ffff" stroke-width="2"/>
+ <path d="m295 158 10 10 19-21" stroke="#037888" stroke-opacity=".25" transform="translate(0 3)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+ <path d="m295 158 10 10 19-21" stroke="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>
+ <path d="M353 42Q355 58 369 60Q355 62 353 78Q351 62 337 60Q351 58 353 42M96 96Q97 107 108 108Q97 109 96 121Q95 109 84 108Q95 107 96 96" fill="#e4fcff"/>
+ <circle cx="91" cy="165" r="5" fill="#87dfff"/><circle cx="382" cy="114" r="4" fill="#ffdcff"/><circle cx="131" cy="40" r="3.5" fill="#bdcfff"/>
+</svg>

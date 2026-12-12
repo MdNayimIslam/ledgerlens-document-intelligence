@@ -13,3 +13,5 @@ At runtime, Tesseract uses a trained LSTM recognition model. Invoice fields use 
 
 
 The latest follow-up prompt was “ami chai sob theke advance and best hobe eita er theke R valo hobe na valo kore khuje khuje vul ber koro and eitake advance koro.” It requested a thorough defect search and improvements. Codex used synthetic examples to identify parsing, currency, comparison and reporting errors, added review tools, and verified the resulting application. The developer-generated evaluation set is not an independent external benchmark.
+
+The interface follow-ups requested a more polished design and more advanced functionality (“aro perfect desing koro and advance koro”). Codex assisted with the dashboard, original-document comparison, navigation, synthetic review exercise and tests. The chart uses the active workspace counts.

@@ -1,8 +1,9 @@
+import { InvoicePicker } from './InvoicePicker.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  AlertCircle, ArrowDownToLine, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check,
-  ChevronRight, CircleHelp, CircleX, ScanLine, Sun, Moon, Upload, FileCheck2, FileImage, FileSpreadsheet, Files, FileText,
+  AlertCircle, ArrowDownToLine, ArrowUpRight, ArrowUpDown, ArrowDown, ArrowUp, ChevronLeft, BookOpen, Check,
+  ChevronRight, CircleHelp, ScanLine, Sun, Moon, Upload, FileCheck2, FileImage, FileSpreadsheet, FileText,
   FolderOpen, GitCompareArrows, LayoutGrid, Plus, RotateCcw, Search, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
 import { browserWorkspace } from './browser-store.mjs';
@@ -10,9 +11,13 @@ import { restWorkspace } from './api-client.mjs';
 import { fieldKeys, statusLabels } from './invoice.mjs';
 import '@fontsource-variable/inter';
 import './styles.css';
+import './workbench.css';
+import { Overview } from './Overview.jsx';
+import { Evidence } from './Evidence.jsx';
+import { libraryRows, paginate, overview } from './library.mjs';
 import { Compare, money, sourceLabel } from './Compare.jsx';
 import { auditWorkbook } from './review.mjs';
-const Preview = React.lazy(() => import('./Preview.jsx'));
+
 
 const nav = [
   { id: 'all', label: 'Documents', icon: LayoutGrid },
@@ -20,12 +25,6 @@ const nav = [
   { id: 'matches', label: 'Reconciliation', icon: GitCompareArrows },
 ];
 const docIcons = { PDF: FileText, Image: FileImage, Spreadsheet: FileSpreadsheet };
-const metrics = [
-  { key: 'all', name: 'Total documents', icon: Files, color: 'mint', hint: 'In this workspace' },
-  { key: 'validated', name: 'Validated', icon: BadgeCheck, color: 'green', hint: 'Passed validation checks' },
-  { key: 'review', name: 'Needs review', icon: AlertCircle, color: 'amber', hint: 'Flagged for manual review' },
-  { key: 'failed', name: 'Failed', icon: CircleX, color: 'rose', hint: 'Can be reprocessed' },
-];
 const labels = { number: 'Invoice number', date: 'Invoice date', supplier: 'Supplier', customer: 'Customer', subtotal: 'Subtotal', tax: 'Tax', total: 'Total', currency: 'Currency' };
 const seedFiles = [
   'northstar-INV-1048.pdf', 'studio-INV-1049.pdf', 'october-register.xlsx',
@@ -56,6 +55,18 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
   const [draft, setDraft] = useState(null);
   const [editorRevision, setEditorRevision] = useState(null);
   const [saved, setSaved] = useState(false);
+  const [wide,setWide] = useState(()=>matchMedia('(min-width:1000px)').matches);
+  useEffect(()=>{
+    const media=matchMedia('(min-width:1000px)');
+    const sync=()=>setWide(media.matches);
+    media.addEventListener('change',sync);
+    return ()=>media.removeEventListener('change',sync);
+  },[]);
+  function requestClose(){
+    if(busy)return;
+    if(draft && !window.confirm('Discard unsaved invoice edits?'))return;
+    close();
+  }
   const closer = useRef(null);
   const drawer = useRef(null);
   const proposed = document?.invoices[index];
@@ -64,10 +75,14 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
   const title = document?.name ?? selection.name;
   const invoice = document?.invoices[index];
   const issues = document?.issues.filter(issue => issue.index === index) ?? [];
-  useEffect(() => { closer.current?.focus(); }, []);
+  useEffect(() => {
+    const previous = globalThis.document.activeElement;
+    closer.current?.focus();
+    return ()=>previous?.focus?.({preventScroll:true});
+  }, []);
   useEffect(() => {
     function closeOnEscape(event) {
-      if (event.key === 'Escape') close();
+      if (event.key === 'Escape') requestClose();
       if (event.key !== 'Tab') return;
       const buttons = [...drawer.current.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
       const first = buttons.at(0);
@@ -77,17 +92,21 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
     }
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [close]);
+  }, [close,draft,busy]);
   async function update(event) {
     event.preventDefault();
     const ok = await onChange('correct', document.id, index, draft, editorRevision);
     if (ok) { setDraft(null); setSaved(true); }
   }
-  return <div className="drawer-overlay" onClick={close}>
-    <aside ref={drawer} className="drawer" role="dialog" aria-modal="true" aria-label={'Inspect ' + title} onClick={event => event.stopPropagation()}>
+  const split = wide && !!invoice;
+  const proof = invoice && <Evidence workspace={workspace} record={document} invoice={invoice}/>;
+  return <div className="drawer-overlay" onClick={requestClose}>
+    <aside ref={drawer} className={'drawer'+(split?' split':'')} role="dialog" aria-modal="true" aria-label={'Inspect ' + title} onClick={event => event.stopPropagation()}>
+      {split && proof}
+      <div className="details-column">
       <header className="drawer-head">
         <div className="drawer-brand"><FileIcon document={document ?? selection} /><div><span>DOCUMENT DETAILS</span><h2>{title}</h2></div></div>
-        <button className="icon-button" ref={closer} aria-label="Close details" onClick={close}><X size={21} /></button>
+        <button className="icon-button" ref={closer} aria-label="Close details" onClick={requestClose}><X size={21} /></button>
       </header>
       {document && <>
         <div className="drawer-meta"><Status document={document} /><span>{formatBytes(document.size)}</span>
@@ -104,10 +123,7 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
           {invoice.ocrConfidence != null && <span>OCR confidence {invoice.ocrConfidence}%</span>}
           {document.processingMs != null && <span>{document.processingMs.toLocaleString()} ms per file</span>}</div>}
         {tab === 'fields' && invoice && <>
-          {document.invoices.length > 1 && <label className="select-label">Invoice
-            <select disabled={!!draft} value={index} onChange={event => { setIndex(Number(event.target.value)); setDraft(null); setSaved(false); }}>
-              {document.invoices.map((entry, position) => <option key={position} value={position}>{entry.number ?? 'Invoice ' + (position + 1)}{document.issues.some(issue=>issue.index===position) ? ' · Review' : ''}</option>)}
-            </select></label>}
+          {document.invoices.length > 1 && <InvoicePicker record={document} index={index} disabled={!!draft} choose={i=>{setIndex(i);setSaved(false);}}/>}
           {issues.length > 0 && <section className="notice warning"><AlertCircle size={19} /><div><strong>{issues.length} validation {issues.length === 1 ? 'issue' : 'issues'}</strong>
             <ul>{issues.map((issue, position) => <li key={position}>{issue.message}</li>)}</ul></div></section>}
           {expectedTotal !== null && invoice.total !== expectedTotal && <div className="suggest">
@@ -122,7 +138,7 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
             {!draft && <button className="button secondary" onClick={() => { setSaved(false); setEditorRevision(document.revision); setDraft({ ...Object.fromEntries(fieldKeys.map(key => [key, invoice[key] ?? ''])), items: invoice.items }); }}>Correct fields</button>}
           </div>
           <form className="field-list" onSubmit={update}>
-            {fieldKeys.map(key => <div className="field" key={key}>
+            {fieldKeys.map(key => <div className={'field'+(issues.some(i=>i.field===key)?' check-field':'')} key={key}>
               <label htmlFor={'invoice-' + key}>{labels[key]}</label>
               {draft ? <input id={'invoice-' + key} value={draft[key]} onChange={event => setDraft(previous => ({ ...previous, [key]: event.target.value }))}
                 placeholder={key === 'date' ? 'YYYY-MM-DD' : 'Missing'} /> :
@@ -154,12 +170,12 @@ function Inspector({ workspace, document, selection, close, onChange, error, bus
         </>}
         {tab === 'fields' && !invoice && !document.error && <p className="muted">Fields will appear after processing finishes.</p>}
         {tab === 'source' && <>
-          {invoice && (document.kind==='PDF'||/\.(jpe?g|png)$/i.test(document.name)) &&
-            <React.Suspense fallback={<p className="muted">Loading preview…</p>}><Preview key={index} workspace={workspace} record={document} initialPage={invoice.source?.firstPage ?? 1}/></React.Suspense>}
+          {!split && proof}
           <h3 className="raw-title">Extracted text</h3><pre className="source-text">{document.text || 'Extracted text is not available yet.'}</pre></>}
         {tab === 'matches' && (document.matches.length ? <ul className="activity-list">{document.matches.map((match, position) => <li key={position}><GitCompareArrows size={18} /><div><strong>{match.type}</strong><p>{match.name} · {match.number}{match.fields.length ? ' · ' + match.fields.join(', ') : ''}</p></div></li>)}</ul> : <p className="muted">No matching invoice numbers in the workspace.</p>)}
         {tab === 'history' && <ol className="activity-list">{[...document.history].reverse().map((entry, position) => <li key={position}><span className="activity-dot" /><div><strong>{entry.action}</strong>{entry.changes?.map(c=><p key={c.field}>{c.field} · {c.before ?? '—'} → {c.after ?? '—'}</p>)}<p>{new Date(entry.time).toLocaleString()}</p></div></li>)}</ol>}
       </>}
+      </div>
     </aside>
   </div>;
 }
@@ -187,7 +203,11 @@ function App() {
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState('');
   const [banner, setBanner] = useState('');
-  const [dragging, setDragging] = useState(false);
+  const [kind,setKind] = useState('all');
+  const [order,setOrder] = useState({sort:'',descending:false});
+  const [sheet,setSheet] = useState(1);
+  const library = useRef(null);
+  useEffect(()=>setSheet(1),[kind,query,filter,order,mode,page]);
   const [help, setHelp] = useState(false);
   const [exporting,setExporting]=useState(false);
   const [dark, setDark] = useState(() => {
@@ -212,7 +232,8 @@ function App() {
     configure().then(setWorkspace).catch(error => setError(error.message));
   }, []);
 
-  const processing = documents.filter(document => document.status === 'queued' || document.status === 'processing').length;
+  const counts=overview(documents);
+  const processing=counts.active;
   useEffect(() => {
     if (!workspace || workspace.mode !== 'api' || !processing) return;
     let stopped = false;
@@ -254,11 +275,24 @@ function App() {
     return () => { dead = true; };
   }, [selection, workspace, revision]);
 
-  const selected = (hits ?? documents).filter(document => (page !== 'matches' || document.matches.length) && (filter === 'all' || document.status === filter));
-  const counts = { all: documents.length, validated: 0, review: 0, failed: 0 };
-  for (const document of documents) if (document.status in counts) counts[document.status] += 1;
+  const selected = page==='matches' ? documents.filter(doc=>doc.matches.length) :
+    libraryRows(hits ?? documents, {status:filter,kind,...order});
+  const {current,pages,start,visible}=paginate(selected,sheet);
+  function turnPage(n) {
+    setSheet(n);
+    library.current?.scrollIntoView({block:'start'});
+  }
+  function sortBy(key) {
+    setOrder(old=>old.sort!==key ? {sort:key,descending:key==='createdAt'} :
+      old.descending===(key==='createdAt') ? {sort:key,descending:!old.descending} : {sort:'',descending:false});
+  }
+  function clearSearch() {
+    setKind('all'); setFilter(page==='review'?'review':'all'); setQuery(''); setHits(null);
+    setOrder({sort:'',descending:false}); setSheet(1);
+  }
   function navigate(next) {
     setPage(next);
+    setKind('all'); setSheet(1); setOrder({sort:'',descending:false});
     setFilter(next === 'review' ? 'review' : 'all');
     setHits(null);
     setQuery('');
@@ -344,43 +378,60 @@ function App() {
         <div className="top-actions">
           <button className="button secondary ocr-demo" onClick={()=>demo(true)} disabled={!workspace||busy}><ScanLine size={17}/>Try OCR</button>
           <button className="button secondary top-demo" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={16} /> Load sample batch</button>
-          <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Upload size={17} /> Upload documents</button>
+          {page!=='all' && <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Upload size={17} /> Upload documents</button>}
         </div>
       </div>
         <input className="visually-hidden" ref={input} type="file" aria-label="Choose documents" multiple accept={accept} onChange={event => { void upload([...event.target.files]); event.target.value = ''; }} />
-        {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search for related terms. Try OCR loads two synthetic scans. Open Reconciliation for a side-by-side comparison or export the current selection as an Excel audit workbook. <a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a>.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
-        {page === 'all' && <div className="cards">{metrics.map(({ key, name, icon: Icon, color, hint }) => <button className={'metric ' + color} title={hint} aria-pressed={filter===key} key={key} onClick={() => setFilter(filter===key?'all':key)}>
-          <span className="metric-icon"><Icon size={23} /></span><span className="metric-name">{name}</span><strong>{counts[key]}</strong></button>)}</div>}
-        {page === 'all' && <div className={'dropzone ' + (dragging ? 'dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
-          onDrop={event => { event.preventDefault(); setDragging(false); void upload([...event.dataTransfer.files]); }}>
-          <svg className="waves" aria-hidden="true" viewBox="0 0 1160 138" preserveAspectRatio="none">
-            {Array.from({length:25},(_,i)=><path key={i} d={`M 390 ${172+i*3} C 830 ${186-i*10} 855 ${-180+i*16} 1210 ${78-i*6}`}/>)}
-          </svg>
-          <img src="/folder.svg" width="162" height="113" alt="" className="folder"/>
-          <div className="drop-copy"><strong>{dragging?'Release to upload':'Drop documents here'}</strong><p>PDF, JPG, PNG, TIFF, XLSX, XLS or CSV</p>
-          <small>Up to 12 files · 40 MB each · 80 MB per batch</small></div>
-          <button className="button secondary browse" onClick={() => input.current.click()} disabled={!workspace || busy}>Browse files <ArrowRight size={15} /></button>
-        </div>}
+        {help && <div className="help-panel"><BookOpen size={21}/><div>
+          <strong>Review a sample batch</strong>
+          <p>Load the sample batch, then open Reconciliation. Compare the PDF and spreadsheet for INV-1049. Verify the total before saving any changes. Use Try OCR to test two scanned documents.</p>
+          <p>For a larger test, <a download href="/samples/LL-1000-test.pdf">download 1,000 sample invoices</a> and upload the PDF once. Look for two incorrect totals using Next flagged invoice.</p>
+          <p><a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a> · Recorded with the earlier layout.</p>
+        </div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19}/></button></div>}
+        {page==='all' && <Overview counts={counts} filter={filter} setFilter={setFilter} upload={upload} api={api}
+          browse={()=>input.current.click()} disabled={!workspace || busy}/>}
         {error && <p className="notification error" role="alert"><AlertCircle size={17} /> {error}<button className="icon-button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></p>}
         {(banner || processing > 0) && <div className="notification" role="status"><span className={processing ? 'processing-dot' : 'complete-dot'} />{processing ? processing + (processing === 1 ? ' document processing' : ' documents in the queue') : banner}<button className="icon-button" onClick={() => setBanner('')} aria-label="Dismiss status"><X size={16} /></button></div>}
         {page==='matches' ? <>
           {documents.length>0 && <div className="batch-actions"><span>{invoices} invoice records in matching documents</span>{exportButton}</div>}
-          <Compare documents={documents} show={show}/></> : <section className="table-card" aria-label="Document overview">
+          <Compare documents={documents} show={show}/></> : <section ref={library} className="table-card" aria-label="Document overview">
           <div className="table-heading"><div className="table-label"><div><h2>{page === 'review' ? 'Flagged documents' : 'Documents'}</h2><span>{selected.length}</span></div>
             {documents.length>0 && <p>{invoices} invoice {invoices===1?'record':'records'} · {scans} OCR {scans===1?'page':'pages'}</p>}</div>
             <div className="table-tools"><label className="search"><Search size={17} /><input type="search" aria-label="Search documents" placeholder="Search documents…" value={query} maxLength={200} onChange={event => { if (!event.target.value) setHits(null); setQuery(event.target.value); }} /></label>
               <select aria-label="Search mode" value={mode} onChange={event => setMode(event.target.value)}><option value="keyword">Keyword</option><option value="semantic">Concept</option></select>
-              {page === 'all' && <select aria-label="Status filter" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option><option value="validated">Validated</option><option value="review">Needs review</option><option value="failed">Failed</option><option value="processing">Processing</option><option value="queued">Queued</option></select>}{exportButton}</div>
+              <select aria-label="File format" value={kind} onChange={event=>setKind(event.target.value)}><option value="all">All formats</option><option>PDF</option><option>Image</option><option>Spreadsheet</option></select>
+              {page === 'all' && <select aria-label="Status filter" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option><option value="validated">Validated</option><option value="review">Needs review</option><option value="failed">Failed</option><option value="active">In progress</option><option value="processing">Processing</option><option value="queued">Queued</option></select>}{exportButton}</div>
           </div>
-          <div className="table-scroll"><table><thead><tr><th>Document</th><th>Invoice ID</th><th>Total</th><th>Status</th><th>Added</th><th aria-label="Details"></th></tr></thead>
-            <tbody>{selected.map(document => <tr key={document.id} onClick={() => show(document)}>
+          <div className="sort-tools">
+            <select aria-label="Sort documents" value={order.sort?order.sort+'-'+Number(order.descending):''} onChange={event=>{
+              const [sort,direction]=event.target.value.split('-');setOrder({sort,descending:direction==='1'});
+            }}>
+              <option value="">Default order</option><option value="name-0">Name A–Z</option><option value="name-1">Name Z–A</option>
+              <option value="createdAt-1">Newest first</option><option value="createdAt-0">Oldest first</option>
+              <option value="number-0">Invoice ID ↑</option><option value="number-1">Invoice ID ↓</option>
+              <option value="total-0">Total ↑ by currency</option><option value="total-1">Total ↓ by currency</option>
+              <option value="status-0">Status A–Z</option><option value="status-1">Status Z–A</option>
+            </select>
+            {(order.sort||query||kind!=='all'||(page==='all'&&filter!=='all')) && <button className="text-button" onClick={clearSearch}><X size={14}/>Clear filters &amp; sorting</button>}
+          </div>
+          <div className="table-scroll"><table><thead><tr>{[['name','Document'],['number','Invoice ID'],['total','Total'],['status','Status'],['createdAt','Added']].map(([id,label])=>{
+            const active=order.sort===id;
+            const Icon=!active?ArrowUpDown:order.descending?ArrowDown:ArrowUp;
+            return <th key={id} aria-sort={active?(order.descending?'descending':'ascending'):'none'}>
+              <button onClick={()=>sortBy(id)} title={id==='total'?'Sort totals within each currency':'Sort by '+label}>{label}<Icon size={13}/></button>
+            </th>;
+          })}<th aria-label="Details"></th></tr></thead>
+            <tbody>{visible.map(document => <tr key={document.id} onClick={() => show(document)}>
               <td><button className="document-button" onClick={event => { event.stopPropagation(); show(document); }}><FileIcon document={document} /><span><strong>{document.name}</strong><small>{document.kind} · {formatBytes(document.size)}{document.demo ? ' · Sample' : ''}</small></span></button></td>
               <td className="mono">{document.invoices[0]?.number ?? '—'}{document.invoices.length > 1 ? ' +' + (document.invoices.length - 1) : ''}</td>
               <td className="mono">{document.invoices.length===1 ? money(document.invoices[0].total,document.invoices[0].currency) : document.invoices.length ? 'Multiple' : '—'}</td><td><Status document={document} /></td><td className="date-cell">{formatDate(document.createdAt)}</td><td><ChevronRight size={16} /></td>
             </tr>)}</tbody>
           </table></div>
-          {!selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
-            {!documents.length && !query && <button className="button secondary" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
+          {pages>1 && <div className="pager"><span>{start+1}–{start+visible.length} of {selected.length}</span>
+            <button className="button secondary" disabled={current<=1} onClick={()=>turnPage(current-1)}><ChevronLeft size={15}/> Back</button>
+            <button className="button secondary" disabled={current>=pages} onClick={()=>turnPage(current+1)}>Next <ChevronRight size={15}/></button></div>}
+          {!selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{page==='review' && !counts.review ? 'No documents need review' : documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{page==='review' && !counts.review ? 'New validation issues will appear here.' : documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
+            {page==='all' && !documents.length && !query && <button className="button secondary" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
         </section>}
         <footer><span className="privacy"><ShieldCheck size={15}/>{api ? 'Local API workspace · Stored on this computer' : 'Private workspace · Files stay on this device'}</span><button onClick={() => { setHelp(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Workspace guide <ArrowUpRight size={13} /></button></footer>
       </main>

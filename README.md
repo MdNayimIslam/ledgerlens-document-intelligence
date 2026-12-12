@@ -15,6 +15,12 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 
 The current release uses top navigation and a light/dark theme switch. The video shows the previous layout. Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
 
+## Review at scale
+
+[Download the 1,000-page synthetic PDF](https://ledgerlens-document-intelligence.vercel.app/samples/LL-1000-test.pdf) and upload it once to a fresh workspace. The two deliberate arithmetic errors are on pages 87 and 998. Use **Next flagged invoice** to switch between them. With more than eight invoices in a document, search by exact invoice ID. A duplicate ID requires manual selection.
+
+The overview counts documents. One PDF can contain many invoices. Choose a status in the legend to narrow the document list. The table displays 20 documents per page and exports all matching rows. Sorting by total groups currencies separately without converting amounts. On wide screens, inspect PDF pages or original spreadsheet cells next to the editable fields. For spreadsheet invoices spanning several rows, the preview shows the first source row. On phones, switch to **Source** for the original.
+
 ## Run locally
 
 **Requirements:** Node.js 22.16+ or 24 LTS, npm, and Poppler (`pdftoppm`) for scanned PDFs in the local REST server. On macOS use `brew install poppler`. On Debian or Ubuntu install `poppler-utils`. The browser workspace does not use a local Poppler executable.
