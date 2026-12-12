@@ -13,7 +13,7 @@ LedgerLens extracts structured invoice data from batches of documents, checks to
 5. Choose **Try OCR** for a faded PNG and a scanned PDF. Inspect the page source and OCR confidence. In **Concept** mode, search for `freight` to find logistics and transport records.
 6. **Export audit XLSX** downloads six sheets covering the selected documents, their invoices, line items, exceptions, reconciliation and change log. Individual invoices are also available as JSON from the inspector.
 
-Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
+The current release uses top navigation and a light/dark theme switch. The video shows the previous layout. Watch the [recorded walkthrough](https://ledgerlens-document-intelligence.vercel.app/walkthrough.mp4) or open the [repository copy](public/walkthrough.mp4). See [design and REST API](docs/architecture.md), [measurement method and results](docs/evaluation.md), [raw evaluation data](docs/evaluation.json), [test results](docs/test-results.md), and [the AI-assisted development disclosure](docs/ai-disclosure.md).
 
 ## Run locally
 

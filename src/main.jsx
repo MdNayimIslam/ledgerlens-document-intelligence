@@ -2,12 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   AlertCircle, ArrowDownToLine, ArrowRight, ArrowUpRight, BadgeCheck, BookOpen, Check,
-  ChevronRight, CircleHelp, CloudUpload, FileCheck2, FileImage, FileSpreadsheet, Files, FileText,
-  FolderOpen, GitCompareArrows, LayoutGrid, Menu, Plus, RotateCcw, Search, ShieldCheck, Sparkles, X,
+  ChevronRight, CircleHelp, CircleX, ScanLine, Sun, Moon, Upload, FileCheck2, FileImage, FileSpreadsheet, Files, FileText,
+  FolderOpen, GitCompareArrows, LayoutGrid, Plus, RotateCcw, Search, ShieldCheck, Sparkles, X,
 } from 'lucide-react';
 import { browserWorkspace } from './browser-store.mjs';
 import { restWorkspace } from './api-client.mjs';
 import { fieldKeys, statusLabels } from './invoice.mjs';
+import '@fontsource-variable/inter';
 import './styles.css';
 import { Compare, money, sourceLabel } from './Compare.jsx';
 import { auditWorkbook } from './review.mjs';
@@ -23,7 +24,7 @@ const metrics = [
   { key: 'all', name: 'Total documents', icon: Files, color: 'mint', hint: 'In this workspace' },
   { key: 'validated', name: 'Validated', icon: BadgeCheck, color: 'green', hint: 'Passed validation checks' },
   { key: 'review', name: 'Needs review', icon: AlertCircle, color: 'amber', hint: 'Flagged for manual review' },
-  { key: 'failed', name: 'Failed', icon: FileText, color: 'rose', hint: 'Can be reprocessed' },
+  { key: 'failed', name: 'Failed', icon: CircleX, color: 'rose', hint: 'Can be reprocessed' },
 ];
 const labels = { number: 'Invoice number', date: 'Invoice date', supplier: 'Supplier', customer: 'Customer', subtotal: 'Subtotal', tax: 'Tax', total: 'Total', currency: 'Currency' };
 const seedFiles = [
@@ -189,7 +190,14 @@ function App() {
   const [dragging, setDragging] = useState(false);
   const [help, setHelp] = useState(false);
   const [exporting,setExporting]=useState(false);
-  const [menu, setMenu] = useState(false);
+  const [dark, setDark] = useState(() => {
+    try { return localStorage.getItem('ledgerlens-theme') === 'dark'; } catch { return false; }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#10131a' : '#f6f8fc';
+    try { localStorage.setItem('ledgerlens-theme', dark ? 'dark' : 'light'); } catch { /* Temporary session */ }
+  }, [dark]);
   const [revision, refresh] = useState(0);
   const input = useRef(null);
   useEffect(() => {
@@ -254,7 +262,7 @@ function App() {
     setFilter(next === 'review' ? 'review' : 'all');
     setHits(null);
     setQuery('');
-    setMenu(false);
+
   }
 
   async function upload(files, demo = false) {
@@ -307,51 +315,62 @@ function App() {
   function close() { setDetail(null); setSelection(null); setDetailError(''); }
   const heading = nav.find(item => item.id === page)?.label;
 
+  const api = workspace?.mode === 'api';
+  const actionText = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  const invoices = selected.reduce((n,d)=>n+d.invoices.length,0);
+  const scans = selected.reduce((n,d)=>n+(d.ocrPages ?? 0),0);
+  const exportButton = documents.length > 0 && <button className="button secondary export-button"
+    disabled={exporting || !selected.length || processing>0} onClick={async ()=>{
+      setExporting(true);
+      try {download(new Blob([await auditWorkbook(selected)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'LedgerLens-audit.xlsx');}
+      catch(err){setError('Export failed. Narrow your selection and retry.');}
+      finally {setExporting(false);}
+    }}><ArrowDownToLine size={16}/>{exporting ? 'Exporting…' : page==='matches' ? 'Export all matches XLSX' : 'Export audit XLSX'}</button>;
   return <div className="layout">
-    <aside className={'sidebar' + (menu ? ' open' : '')}>
-      <button className="brand" onClick={() => navigate('all')}><span className="logo"><FileText size={22} /><span /></span>
-        <span><strong>LedgerLens</strong><small>Invoice intelligence</small></span></button>
-      <span className="nav-caption">WORKSPACE</span>
-      <nav aria-label="Workspace">{nav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => navigate(id)} className={page === id ? 'active' : ''} aria-current={page === id ? 'page' : undefined}>
-        <Icon size={19} />{label}{id === 'review' && counts.review > 0 && <span className="nav-count">{counts.review}</span>}</button>)}</nav>
-      <div className="sidebar-bottom">
-        <button className="guide-button" onClick={() => { setHelp(!help); setMenu(false); }}><CircleHelp size={18} /> How it works <ArrowUpRight size={14} /></button>
-        <div className="privacy"><ShieldCheck size={18} /><span><strong>{workspace?.mode === 'api' ? 'Local API workspace' : 'Private browser workspace'}</strong><small>{workspace?.mode === 'api' ? 'Stored on this computer' : 'Files stay on this device'}</small></span></div>
+    <header className="topbar">
+      <div className="bar-inner">
+        <button className="brand" onClick={() => navigate('all')}><img src="/mark.svg" width="36" height="36" alt=""/>LedgerLens</button>
+        <nav aria-label="Workspace">{nav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => navigate(id)} className={page === id ? 'active' : ''} aria-current={page === id ? 'page' : undefined}>
+          <Icon size={17} />{label}{id === 'review' && counts.review > 0 && <span className="nav-count">{counts.review}</span>}</button>)}</nav>
+        <div className="utilities">
+          <button className="guide-button" aria-label="How it works" aria-expanded={help} title="How it works" onClick={() => setHelp(!help)}><CircleHelp size={19}/><span>How it works</span></button>
+          <button className="icon-button theme" aria-label={actionText} title={actionText} onClick={()=>setDark(!dark)}>{dark?<Sun size={19}/>:<Moon size={18}/>}</button>
+        </div>
       </div>
-    </aside>
-    <div className="content">
-      <header className="topbar"><div className="breadcrumb"><button className="icon-button mobile-menu" onClick={() => setMenu(!menu)} aria-label="Toggle menu"><Menu size={22} /></button><span>Workspace</span><ChevronRight size={14} /><strong>{heading}</strong></div>
-        <div className="top-actions"><button className="text-button ocr-demo" onClick={()=>demo(true)} disabled={!workspace||busy}><FileImage size={16}/>Try OCR</button>
-        <button className="button secondary top-demo" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button></div>
-      </header>
-      <main>
-        <div className="title-row"><div><h1>{page === 'all' ? 'Document intelligence' : heading}</h1>
-          <p>{page === 'all' ? 'Extract, validate, and reconcile invoices in one workspace.' : page === 'review' ? 'Inspect flagged documents and correct extracted values.' : 'Compare invoices across PDF, images, and spreadsheets.'}</p></div>
-          <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Plus size={18} /> Upload documents</button></div>
+    </header>
+    <main>
+      <div className="title-row"><div><h1>{page === 'all' ? 'Document intelligence' : heading}</h1>
+        <p>{page === 'all' ? 'Extract, validate, and reconcile invoices in one workspace.' : page === 'review' ? 'Inspect flagged documents and correct extracted values.' : 'Compare invoices across PDF, images, and spreadsheets.'}</p></div>
+        <div className="top-actions">
+          <button className="button secondary ocr-demo" onClick={()=>demo(true)} disabled={!workspace||busy}><ScanLine size={17}/>Try OCR</button>
+          <button className="button secondary top-demo" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={16} /> Load sample batch</button>
+          <button className="button primary upload-button" onClick={() => input.current.click()} disabled={!workspace || busy}><Upload size={17} /> Upload documents</button>
+        </div>
+      </div>
         <input className="visually-hidden" ref={input} type="file" aria-label="Choose documents" multiple accept={accept} onChange={event => { void upload([...event.target.files]); event.target.value = ''; }} />
         {help && <div className="help-panel"><BookOpen size={21} /><div><strong>Process your first batch</strong><p>Load fictional samples or upload invoices. Open any row to inspect extracted fields, review discrepancies, correct a value or download JSON. Use Concept search for related terms. Try OCR loads two synthetic scans. Open Reconciliation for a side-by-side comparison or export the current selection as an Excel audit workbook. <a href="/walkthrough.mp4" target="_blank" rel="noreferrer">Watch the 46-second walkthrough</a>.</p></div><button className="icon-button" onClick={() => setHelp(false)} aria-label="Close guide"><X size={19} /></button></div>}
-        {page === 'all' && <div className="cards">{metrics.map(({ key, name, icon: Icon, color, hint }) => <button className={'metric ' + (filter === key && key !== 'all' ? 'selected' : '')} key={key} onClick={() => setFilter(key)}>
-          <span className={'metric-icon ' + color}><Icon size={20} /></span><span className="metric-name">{name}</span><strong>{counts[key]}</strong><span className="metric-hint">{hint}</span></button>)}</div>}
+        {page === 'all' && <div className="cards">{metrics.map(({ key, name, icon: Icon, color, hint }) => <button className={'metric ' + color} title={hint} aria-pressed={filter===key} key={key} onClick={() => setFilter(filter===key?'all':key)}>
+          <span className="metric-icon"><Icon size={23} /></span><span className="metric-name">{name}</span><strong>{counts[key]}</strong></button>)}</div>}
         {page === 'all' && <div className={'dropzone ' + (dragging ? 'dragging' : '')} onDragOver={event => { event.preventDefault(); setDragging(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
           onDrop={event => { event.preventDefault(); setDragging(false); void upload([...event.dataTransfer.files]); }}>
-          <div className="drop-icon"><CloudUpload size={27} /></div><div><strong>Drop documents here</strong><p>PDF, JPG, PNG, TIFF, XLSX, XLS, CSV · 12 files · 40 MB each · 80 MB per batch</p></div>
+          <svg className="waves" aria-hidden="true" viewBox="0 0 1160 138" preserveAspectRatio="none">
+            {Array.from({length:25},(_,i)=><path key={i} d={`M 390 ${172+i*3} C 830 ${186-i*10} 855 ${-180+i*16} 1210 ${78-i*6}`}/>)}
+          </svg>
+          <img src="/folder.svg" width="162" height="113" alt="" className="folder"/>
+          <div className="drop-copy"><strong>{dragging?'Release to upload':'Drop documents here'}</strong><p>PDF, JPG, PNG, TIFF, XLSX, XLS or CSV</p>
+          <small>Up to 12 files · 40 MB each · 80 MB per batch</small></div>
           <button className="button secondary browse" onClick={() => input.current.click()} disabled={!workspace || busy}>Browse files <ArrowRight size={15} /></button>
         </div>}
         {error && <p className="notification error" role="alert"><AlertCircle size={17} /> {error}<button className="icon-button" onClick={() => setError('')} aria-label="Dismiss error"><X size={16} /></button></p>}
         {(banner || processing > 0) && <div className="notification" role="status"><span className={processing ? 'processing-dot' : 'complete-dot'} />{processing ? processing + (processing === 1 ? ' document processing' : ' documents in the queue') : banner}<button className="icon-button" onClick={() => setBanner('')} aria-label="Dismiss status"><X size={16} /></button></div>}
-        {documents.length>0 && <div className="batch-actions">
-          <span><BadgeCheck size={16}/> {selected.reduce((n,d)=>n+d.invoices.length,0)} invoice records · {selected.reduce((n,d)=>n+(d.ocrPages ?? 0),0)} OCR pages</span>
-          <button className="text-button" disabled={exporting || !selected.length || processing>0} onClick={async ()=>{
-            setExporting(true);
-            try {download(new Blob([await auditWorkbook(selected)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'LedgerLens-audit.xlsx');}
-            catch(err){setError('Export failed. Narrow your selection and retry.');}
-            finally {setExporting(false);}
-          }}><ArrowDownToLine size={15}/>{exporting ? 'Exporting…' : page==='matches' ? 'Export all matches XLSX' : 'Export audit XLSX'}</button></div>}
-        {page==='matches' ? <Compare documents={documents} show={show}/> : <section className="table-card" aria-label="Document overview">
-          <div className="table-heading"><div><h2>{page === 'review' ? 'Flagged documents' : 'Documents'}</h2><p>{selected.length} {selected.length === 1 ? 'document' : 'documents'}</p></div>
-            <div className="table-tools"><label className="search"><Search size={17} /><input aria-label="Search documents" placeholder="Search documents…" value={query} maxLength={200} onChange={event => { if (!event.target.value) setHits(null); setQuery(event.target.value); }} /></label>
+        {page==='matches' ? <>
+          {documents.length>0 && <div className="batch-actions"><span>{invoices} invoice records in matching documents</span>{exportButton}</div>}
+          <Compare documents={documents} show={show}/></> : <section className="table-card" aria-label="Document overview">
+          <div className="table-heading"><div className="table-label"><div><h2>{page === 'review' ? 'Flagged documents' : 'Documents'}</h2><span>{selected.length}</span></div>
+            {documents.length>0 && <p>{invoices} invoice {invoices===1?'record':'records'} · {scans} OCR {scans===1?'page':'pages'}</p>}</div>
+            <div className="table-tools"><label className="search"><Search size={17} /><input type="search" aria-label="Search documents" placeholder="Search documents…" value={query} maxLength={200} onChange={event => { if (!event.target.value) setHits(null); setQuery(event.target.value); }} /></label>
               <select aria-label="Search mode" value={mode} onChange={event => setMode(event.target.value)}><option value="keyword">Keyword</option><option value="semantic">Concept</option></select>
-              {page === 'all' && <select aria-label="Status filter" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option><option value="validated">Validated</option><option value="review">Needs review</option><option value="failed">Failed</option><option value="processing">Processing</option><option value="queued">Queued</option></select>}</div>
+              {page === 'all' && <select aria-label="Status filter" value={filter} onChange={event => setFilter(event.target.value)}><option value="all">All statuses</option><option value="validated">Validated</option><option value="review">Needs review</option><option value="failed">Failed</option><option value="processing">Processing</option><option value="queued">Queued</option></select>}{exportButton}</div>
           </div>
           <div className="table-scroll"><table><thead><tr><th>Document</th><th>Invoice ID</th><th>Total</th><th>Status</th><th>Added</th><th aria-label="Details"></th></tr></thead>
             <tbody>{selected.map(document => <tr key={document.id} onClick={() => show(document)}>
@@ -363,9 +382,8 @@ function App() {
           {!selected.length && <div className="empty"><span><FolderOpen size={25} /></span><h3>{documents.length || query ? 'No matching documents' : 'Your workspace is ready'}</h3><p>{documents.length || query ? 'Try a different search or filter.' : 'Upload a batch or explore with sample invoices.'}</p>
             {!documents.length && !query && <button className="button secondary" onClick={()=>demo()} disabled={!workspace || busy}><Sparkles size={15} /> Load sample batch</button>}</div>}
         </section>}
-        <footer><span>LedgerLens · Document intelligence prototype</span><button onClick={() => { setHelp(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Workspace guide <ArrowUpRight size={13} /></button></footer>
+        <footer><span className="privacy"><ShieldCheck size={15}/>{api ? 'Local API workspace · Stored on this computer' : 'Private workspace · Files stay on this device'}</span><button onClick={() => { setHelp(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Workspace guide <ArrowUpRight size={13} /></button></footer>
       </main>
-    </div>
     {selection && <Inspector workspace={workspace} key={selection.id} document={detail} selection={selection} close={close} onChange={change} error={detailError} busy={busy} />}
   </div>;
 }

@@ -15,3 +15,7 @@ The [recording](../public/walkthrough.mp4) shows the initial upload, review, cor
 ## Two-tab browser check
 
 Two Chrome tabs opened the same empty browser workspace on a local preview of the production build. One ran **Try OCR** while the other loaded the five-file sample batch. Both tabs ended with seven documents, five validated, two requiring review, and zero failed. The two flags were the intentionally inconsistent register and PDF. The scanned PDF produced INV-1055 (USD 121) and the faded PNG produced INV-1053 (USD 231). The XLSX export triggered a download. The Vercel demo also returned both invoice numbers and amounts after an outdated tab was refreshed. When upgrading from an older version, reload all pre-existing tabs once so the old page releases its queue lock.
+
+## Interface review
+
+The current release has top navigation and a light/dark appearance switch. The recorded demo shows the previous navigation. Chrome layout checks on the new interface covered 320, 375, 390, 651, 801 and 1024 CSS pixels and the desktop viewport. Both themes, the review drawer and the comparison view were inspected. The theme preference stays on the device.
